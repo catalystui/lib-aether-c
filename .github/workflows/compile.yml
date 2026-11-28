@@ -140,3 +140,77 @@ jobs:
           g++ ${{ matrix.flags }} -std=c++${{ matrix.cpp }} -Iinclude -Itarget/ci-package/generated "-I$prefix/include" `
             test/test_athidlib.cpp "-L$output/lib" -lathid '-Wl,-rpath,$ORIGIN' -o "$output/test_athidlib_shared"
           & "./$output/test_athidlib_shared"
+
+  native:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS ARM64
+            runner: macos-15
+            vendor: apple
+            system: darwin
+            arch: arm64
+          - name: Windows x64
+            runner: windows-2022
+            vendor: microsoft
+            system: nt10.0
+            arch: x64
+          - name: Windows ARM64
+            runner: windows-11-arm
+            vendor: microsoft
+            system: nt10.0
+            arch: arm64
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install 'cmake>=4.3,<5'
+      - name: Configure
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $options = @(
+            '-S', '.', '-B', 'target/ci',
+            '-DCMAKE_BUILD_TYPE=Release',
+            '-DCMAKE_C_STANDARD=99', '-DCMAKE_CXX_STANDARD=11',
+            '-DCMAKE_C_STANDARD_REQUIRED=ON', '-DCMAKE_CXX_STANDARD_REQUIRED=ON',
+            '-DCMAKE_C_EXTENSIONS=OFF', '-DCMAKE_CXX_EXTENSIONS=OFF',
+            '-DTARGET_VENDOR=${{ matrix.vendor }}',
+            '-DTARGET_SYSTEM=${{ matrix.system }}',
+            '-DTARGET_ARCHITECTURE=${{ matrix.arch }}'
+          )
+          if ('${{ matrix.vendor }}' -eq 'microsoft') {
+            # MSVC implements C17 and C++14 as its oldest selectable standards.
+            $options += @('-G', 'Visual Studio 17 2022', '-A', '${{ matrix.arch }}', '-DCMAKE_C_STANDARD=17', '-DCMAKE_CXX_STANDARD=14')
+          } else {
+            $options += @('-DCMAKE_OSX_ARCHITECTURES=arm64')
+          }
+          cmake @options
+      - name: Compile libraries and verification programs
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake --build target/ci --config Release --parallel
+      - name: Run native verification
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $output = 'build/${{ matrix.vendor }}/${{ matrix.system }}/${{ matrix.arch }}/release'
+          $suffix = if ('${{ matrix.vendor }}' -eq 'microsoft') { '.exe' } else { '' }
+          foreach ($name in 'test_athidlib', 'test_athdvlib', 'test_athrslib') {
+            $path = Join-Path $output "$name$suffix"
+            if (!(Test-Path $path -PathType Leaf)) { throw "Missing verification program: $path" }
+            & "./$path"
+            if ($LASTEXITCODE -notin 0,2) { throw "$name failed: $LASTEXITCODE" }
+            if ($LASTEXITCODE -eq 2) { Write-Host "::notice::$name reported unavailable native facilities." }
+          }
+          exit 0
