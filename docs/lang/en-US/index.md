@@ -52,6 +52,8 @@ Aether exposes capabilities that are system-specific or not available on every C
 </div>
 </div>
 
+**[ATHRSLIB](api-reference/athrslib/index.md)** — Native logical processor count, base memory page size, and total physical memory. Link: `athrs`.
+
 ## Getting Started
 
 You'll need Git, **CMake 4.3 or later**, and a C/C++ toolchain for your target.
@@ -91,7 +93,7 @@ cmake --preset aclang17-darwin24.6-arm64 -DCATALYST_AETHER_USE_INSTALLED_CORE=ON
 
 Use a compatible target, build configuration, and toolchain. Existing parent-provided Core targets take precedence. Static Aether libraries link to static Core libraries; shared Aether libraries link to shared Core libraries. For distribution, deploy the required shared Core runtime files and ABI aliases alongside Aether's runtime files.
 
-Aether exposes `Catalyst::athid_static`, `Catalyst::athid_shared`, `Catalyst::athdv_static`, and `Catalyst::athdv_shared` to CMake source consumers. Its standalone verification programs are enabled by default only for top-level builds.
+Aether exposes `Catalyst::athid_static`, `Catalyst::athid_shared`, `Catalyst::athdv_static`, and `Catalyst::athdv_shared`, `Catalyst::athrs_static`, and `Catalyst::athrs_shared` to CMake source consumers. Its standalone verification programs are enabled by default only for top-level builds.
 
 ## Verification
 
@@ -100,6 +102,7 @@ Run the standalone programs from the configured output directory, using Release 
 ```powershell
 ./test_athidlib
 ./test_athdvlib
+./test_athrslib
 ./perf_athidlib
 ./perf_athdvlib
 ```
