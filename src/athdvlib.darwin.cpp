@@ -45,7 +45,7 @@ static catalyst::STATUS_CODE athdv_mac_entry(ATHDVLIB_DEVICES* devices, IOHIDDev
     catalyst::STATUS_CODE ps = athdv_mac_number(hid, CFSTR(kIOHIDProductIDKey), &product);
     if (vs == catalyst::STATUS_CODE_SUCCESS && ps == catalyst::STATUS_CODE_SUCCESS) {
         if (vendor > 65535 || product > 65535) d->hwid_status = catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT;
-        else {
+        else if ((d->hwid_status = athdv_native_hwid_alloc(d, 1)) == catalyst::STATUS_CODE_SUCCESS) {
             CFTypeRef transport = IOHIDDeviceGetProperty(hid, CFSTR(kIOHIDTransportKey));
             d->hwid_scheme = (CATALYST_ASCII) "darwin-hid";
             if (transport && CFGetTypeID(transport) == CFStringGetTypeID() &&
@@ -135,12 +135,15 @@ static catalyst::STATUS_CODE athdv_mac_bus_entry(ATHDVLIB_DEVICES* snapshot, io_
     catalyst::STATUS_CODE vs = athdv_mac_registry_number(service, pci ? CFSTR("vendor-id") : CFSTR("idVendor"), pci, &vendor);
     catalyst::STATUS_CODE ps = athdv_mac_registry_number(service, pci ? CFSTR("device-id") : CFSTR("idProduct"), pci, &product);
     if (vs == catalyst::STATUS_CODE_SUCCESS && ps == catalyst::STATUS_CODE_SUCCESS) {
-        d->hwid_scheme = (CATALYST_ASCII) (pci ? "pci" : "usb");
-        athdv_mac_hex(d->hwids[0].value, vendor, 4);
-        d->hwids[0].value[4] = ':';
-        athdv_mac_hex(d->hwids[0].value + 5, product, 4);
-        d->hwids[0].status = catalyst::STATUS_CODE_SUCCESS;
-        d->hwid_count = 1;
+        d->hwid_status = athdv_native_hwid_alloc(d, 1);
+        if (d->hwid_status == catalyst::STATUS_CODE_SUCCESS) {
+            d->hwid_scheme = (CATALYST_ASCII) (pci ? "pci" : "usb");
+            athdv_mac_hex(d->hwids[0].value, vendor, 4);
+            d->hwids[0].value[4] = ':';
+            athdv_mac_hex(d->hwids[0].value + 5, product, 4);
+            d->hwids[0].status = catalyst::STATUS_CODE_SUCCESS;
+            d->hwid_count = 1;
+        }
     } else if (vs != catalyst::STATUS_CODE_SUCCESS && vs != catalyst::STATUS_CODE_ERROR_NOT_FOUND) d->hwid_status = vs;
     else if (ps != catalyst::STATUS_CODE_SUCCESS && ps != catalyst::STATUS_CODE_ERROR_NOT_FOUND) d->hwid_status = ps;
     if (!pci) {
@@ -268,7 +271,7 @@ static catalyst::STATUS_CODE athdv_mac_displays(ATHDVLIB_DEVICES* snapshot) {
         d->capability_status = CATALYST_STATUS_CODE_SUCCESS;
         d->output = CATALYST_TRUE;
         uint32_t vendor = CGDisplayVendorNumber(id), product = CGDisplayModelNumber(id);
-        if (vendor) {
+        if (vendor && (d->hwid_status = athdv_native_hwid_alloc(d, 1)) == catalyst::STATUS_CODE_SUCCESS) {
             d->hwid_scheme = (CATALYST_ASCII) "darwin-display-model";
             athdv_mac_hex(d->hwids[0].value, vendor, 8);
             d->hwids[0].value[8] = ':';

@@ -3,6 +3,12 @@
 CATALYST_RESULT athdv_devices_free(ATHDVLIB_DEVICES* devices) {
     if (devices->data) {
         for (catalyst::NUINT j = 0; j < devices->count; ++j) {
+            if (devices->data[j].hwids) {
+                catalyst::RESULT released = catmm_free(devices->data[j].hwids);
+                if (!CATALYST_STATUS_CODE_IS_SUCCESS(released.status)) return catalyst::RESULT(released.status, 0x02, 0x05, released.detail);
+                devices->data[j].hwids = 0;
+                devices->data[j].hwid_count = 0;
+            }
             catalyst::RESULT released = athdv_display_release(&devices->data[j].display);
             if (!CATALYST_STATUS_CODE_IS_SUCCESS(released.status)) return catalyst::RESULT(released.status, 0x02, 0x04, released.detail);
         }

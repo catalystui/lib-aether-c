@@ -29,18 +29,27 @@ static void athdv_win_metadata(HDEVINFO list, SP_DEVINFO_DATA* info, ATHDVLIB_DE
         return;
     }
     if (type != REG_MULTI_SZ || bytes % sizeof(WCHAR) || bytes > sizeof(ids)) { d->hwid_status = CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT; return; }
-    catalyst::NUINT extent = bytes / sizeof(WCHAR), pos = 0;
+    catalyst::NUINT extent = bytes / sizeof(WCHAR), pos = 0, count = 0;
     while (pos < extent && ids[pos]) {
         catalyst::NUINT end = pos;
         while (end < extent && ids[end]) ++end;
         if (end == extent) { d->hwid_status = CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT; return; }
-        if (d->hwid_count == 16) { d->hwid_status = CATALYST_STATUS_CODE_ERROR_BUFFER_OVERFLOW; return; }
-        ATHDVLIB_NATIVE_TEXT* text = &d->hwids[d->hwid_count];
+        if (count == 16) { d->hwid_status = CATALYST_STATUS_CODE_ERROR_BUFFER_OVERFLOW; return; }
+        ++count; pos = end + 1;
+    }
+    if (pos == extent) { d->hwid_status = CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT; return; }
+    if (!count) return;
+    d->hwid_status = athdv_native_hwid_alloc(d, count);
+    if (d->hwid_status != CATALYST_STATUS_CODE_SUCCESS) return;
+    pos = 0;
+    for (catalyst::NUINT j = 0; j < count; ++j) {
+        catalyst::NUINT end = pos;
+        while (ids[end]) ++end; /* Extents established above. */
+        ATHDVLIB_NATIVE_TEXT* text = &d->hwids[j];
         athdv_win_string(ids + pos, end - pos + 1, text);
         if (text->status != CATALYST_STATUS_CODE_SUCCESS) { d->hwid_status = text->status; return; }
         ++d->hwid_count; pos = end + 1;
     }
-    if (pos == extent) d->hwid_status = CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT;
 }
 static void athdv_win_hid(HANDLE handle, ATHDVLIB_DEVICE* d) {
     HIDP_CAPS caps;

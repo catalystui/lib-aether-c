@@ -17,7 +17,7 @@ struct ATHDVLIB_DEVICE {
     CATALYST_ASCII scheme;
     ATHDVLIB_NATIVE_TEXT identifier, serial, manufacturer, product, descriptor, revision;
     CATALYST_ASCII hwid_scheme;
-    ATHDVLIB_NATIVE_TEXT hwids[16];
+    ATHDVLIB_NATIVE_TEXT* hwids;
     catalyst::NUINT hwid_count;
     catalyst::STATUS_CODE hwid_status, capability_status;
     CATALYST_BOOL input, output;
@@ -27,6 +27,16 @@ struct ATHDVLIB_DEVICES {
     ATHDVLIB_DEVICE* data;
     catalyst::NUINT count, capacity;
 };
+
+/* Allocate only the hardware identifier slots actually discovered. The
+ * caller supplies a nonzero count at most sixteen and an empty field. */
+static inline catalyst::STATUS_CODE athdv_native_hwid_alloc(ATHDVLIB_DEVICE* device, catalyst::NUINT count) {
+    CATMMLIB_POINTERW memory = 0;
+    catalyst::RESULT r = catmm_alloc(&memory, count * sizeof(ATHDVLIB_NATIVE_TEXT));
+    if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return r.status;
+    device->hwids = (ATHDVLIB_NATIVE_TEXT*) memory;
+    return catalyst::STATUS_CODE_SUCCESS;
+}
 
 /* Start a private snapshot entry. Caller publishes only after enumeration. */
 static inline CATALYST_RESULT athdv_native_add(ATHDVLIB_DEVICES* devices, ATHDVLIB_DEVICE** entry) {
