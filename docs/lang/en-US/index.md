@@ -108,7 +108,7 @@ ATHIDLIB verifies all seven identification operations, C/C++ parity and text-buf
 
 Performance programs compare native C references, the C API and C++ wrappers using the median of three CPU-time samples. ATHIDLIB also measures its textual-query backend. ATHDVLIB measures field extraction before native acquisition so a display with no accessible EDID does not prevent extraction benchmarks. Native comparisons are omitted when their preflight results do not match. Verification programs return 0 on success, 1 on failure and 2 when a native facility is unavailable without a verification failure.
 
-CI covers Linux x86/x64, macOS ARM64, and Windows x64/ARM64. Build coverage does not imply physical-device coverage; native EDID availability depends on the OS and display. Physical MacBook testing has verified system identification and the unavailable-EDID path; Windows CI has retrieved 128-byte EDID blocks.
+The compile workflow covers Linux x86/x64, matching Core's runner matrix. Native verification on other systems is manual. Build coverage does not imply physical-device coverage; native EDID availability depends on the OS and display. Physical MacBook testing has verified system identification and the unavailable-EDID path; earlier Windows CI runs retrieved 128-byte EDID blocks.
 
 ## AI-Assisted Development
 
