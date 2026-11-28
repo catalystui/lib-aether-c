@@ -151,7 +151,7 @@ jobs:
           - name: macOS ARM64
             runner: macos-15
             vendor: apple
-            system: darwin
+            system: darwin24.6
             arch: arm64
           - name: Windows x64
             runner: windows-2022
@@ -171,12 +171,14 @@ jobs:
         with:
           submodules: recursive
       - uses: actions/setup-python@v5
+        if: matrix.runner != 'windows-11-arm'
         with:
           python-version: '3.12'
       - name: Install build dependencies
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install 'cmake>=4.3,<5'
+          if ($env:RUNNER_OS -eq 'Windows' -and $env:RUNNER_ARCH -eq 'ARM64') { cmake --version }
+          else { python -m pip install 'cmake>=4.3,<5' }
       - name: Configure
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -192,9 +194,11 @@ jobs:
           )
           if ('${{ matrix.vendor }}' -eq 'microsoft') {
             # MSVC implements C17 and C++14 as its oldest selectable standards.
-            $options += @('-G', 'Visual Studio 17 2022', '-A', '${{ matrix.arch }}', '-DCMAKE_C_STANDARD=17', '-DCMAKE_CXX_STANDARD=14')
+            $generator = if ('${{ matrix.arch }}' -eq 'arm64') { 'Visual Studio 18 2026' } else { 'Visual Studio 17 2022' }
+            $platform = if ('${{ matrix.arch }}' -eq 'arm64') { 'ARM64' } else { 'x64' }
+            $options += @('-G', $generator, '-A', $platform, '-DCMAKE_C_STANDARD=17', '-DCMAKE_CXX_STANDARD=14', '-DCMAKE_C_FLAGS_INIT=/Zc:__STDC__', '-DCMAKE_CXX_FLAGS_INIT=/Zc:__cplusplus')
           } else {
-            $options += @('-DCMAKE_OSX_ARCHITECTURES=arm64')
+            $options += @('-G', 'Ninja', '-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_OSX_ARCHITECTURES=arm64', '-DCMAKE_OSX_DEPLOYMENT_TARGET=15.7')
           }
           cmake @options
       - name: Compile libraries and verification programs

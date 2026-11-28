@@ -93,7 +93,7 @@ cmake --preset aclang17-darwin24.6-arm64 -DCATALYST_AETHER_USE_INSTALLED_CORE=ON
 
 Use a compatible target, build configuration, and toolchain. Existing parent-provided Core targets take precedence. Static Aether libraries link to static Core libraries; shared Aether libraries link to shared Core libraries. For distribution, deploy the required shared Core runtime files and ABI aliases alongside Aether's runtime files.
 
-Aether exposes `Catalyst::athid_static`, `Catalyst::athid_shared`, `Catalyst::athdv_static`, and `Catalyst::athdv_shared`, `Catalyst::athrs_static`, and `Catalyst::athrs_shared` to CMake source consumers. Its standalone verification programs are enabled by default only for top-level builds.
+Aether exposes `Catalyst::athid_static`, `Catalyst::athid_shared`, `Catalyst::athdv_static`, `Catalyst::athdv_shared`, `Catalyst::athrs_static`, and `Catalyst::athrs_shared` to CMake source consumers. Its standalone verification programs are enabled by default only for top-level builds.
 
 ## Verification
 

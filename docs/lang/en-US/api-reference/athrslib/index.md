@@ -40,11 +40,11 @@ CATALYST_RESULT athrs_system_get_processor_count(CATALYST_NUINT* count);
 | `0x83010200` | MALFORMED_INPUT | Nonpositive native value | — |
 | `0x90010300` | BUFFER_OVERFLOW | Native value exceeds output type | — |
 | `0x00010400` | SUCCESS | POSIX value retrieved | — |
-| `0xSS010100` | Native failure | Windows kernel module lookup | — |
-| `0xSS010200` | Native failure | Windows active processor count | — |
-| `0x83010300` | MALFORMED_INPUT | Windows legacy count is zero | — |
-| `0x90010400` | BUFFER_OVERFLOW | Windows count exceeds output type | — |
-| `0x00010500` | SUCCESS | Windows count retrieved | — |
+| `0xSS014100` | Native failure | Windows kernel module lookup | — |
+| `0xSS014200` | Native failure | Windows active processor count | — |
+| `0x83014300` | MALFORMED_INPUT | Windows legacy count is zero | — |
+| `0x90014400` | BUFFER_OVERFLOW | Windows count exceeds output type | — |
+| `0x00014500` | SUCCESS | Windows count retrieved | — |
 
 ### athrs_system_get_page_size
 
@@ -67,9 +67,9 @@ CATALYST_RESULT athrs_system_get_page_size(CATALYST_NUINT* size);
 | `0x83020200` | MALFORMED_INPUT | Nonpositive native value | — |
 | `0x90020300` | BUFFER_OVERFLOW | Native value exceeds output type | — |
 | `0x00020400` | SUCCESS | POSIX value retrieved | — |
-| `0x83020100` | MALFORMED_INPUT | Windows page size is zero | — |
-| `0x90020200` | BUFFER_OVERFLOW | Windows page size exceeds output type | — |
-| `0x00020300` | SUCCESS | Windows page size retrieved | — |
+| `0x83024100` | MALFORMED_INPUT | Windows page size is zero | — |
+| `0x90024200` | BUFFER_OVERFLOW | Windows page size exceeds output type | — |
+| `0x00024300` | SUCCESS | Windows page size retrieved | — |
 
 ### athrs_system_get_physical_memory
 
@@ -90,8 +90,11 @@ CATALYST_RESULT athrs_system_get_physical_memory(CATALYST_ULONG* size);
 
 | Result | Status | Operation | Detail |
 | --- | --- | --- | --- |
-| `0xSS030100` | Native failure | Native memory query | — |
-| `0x83030200` | MALFORMED_INPUT | Invalid native extent or zero memory | — |
+| `0xSS030100` | Native failure | POSIX native memory query | — |
+| `0xSS034100` | Native failure | Windows native memory query | — |
+| `0x83030200` | MALFORMED_INPUT | Invalid POSIX native extent or zero memory | — |
+| `0x83034200` | MALFORMED_INPUT | Windows reports zero memory | — |
 | `0x90030300` | BUFFER_OVERFLOW | Linux byte count exceeds 64 bits | — |
-| `0x00030400` | SUCCESS | Memory retrieved | — |
+| `0x00030400` | SUCCESS | POSIX memory retrieved | — |
+| `0x00034400` | SUCCESS | Windows memory retrieved | — |
 
