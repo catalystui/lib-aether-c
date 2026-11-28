@@ -203,9 +203,126 @@ static bool benchmark(const DisplayFixture& fixture, CATALYST_BYTE* output, cons
     return true;
 }
 
+
+/* Independent native-C references; the production manufacturer procedure
+ * uses byte arithmetic instead of packing a wider integer. */
+static void native_descriptor(CATMMLIB_POINTER edid, CATALYST_ASCIIW output) {
+    const unsigned char* bytes = (const unsigned char*) edid;
+    output[0] = 0;
+    for (unsigned slot = 0; slot != 4; ++slot) {
+        const unsigned char* p = bytes + 54 + slot * 18;
+        if (p[0] != 0 || p[1] != 0 || p[2] != 0 ||
+            !((p[3] == 252 && p[4] == 0) || (p[3] == 0 && p[4] == 252))) continue;
+        const unsigned char* text = p + 5;
+        size_t n = 0;
+        for (; n < 13; ++n) {
+            if (text[n] == 10 || text[n] == 0) break;
+            if (text[n] < 32 || text[n] > 126) { n = 14; break; }
+        }
+        if (n > 13) continue;
+        while (n && *text == 32) { ++text; --n; }
+        while (n && text[n - 1] == 32) --n;
+        if (!n) continue;
+        std::memcpy(output, text, n);
+        output[n] = 0;
+        return;
+    }
+}
+
+static void native_manufacturer(CATMMLIB_POINTER edid, CATALYST_ASCIIW output) {
+    const unsigned char* bytes = (const unsigned char*) edid;
+    unsigned packed = ((unsigned) bytes[8] << 8) | bytes[9];
+    unsigned letters[3] = {(packed >> 10) & 31, (packed >> 5) & 31, packed & 31};
+    output[0] = 0;
+    for (unsigned j = 0; j < 3; ++j)
+        if (letters[j] < 1 || letters[j] > 26) return;
+    for (unsigned j = 0; j < 3; ++j)
+        output[j] = (CATALYST_ASCII_CODE_UNIT) (64 + letters[j]);
+    output[3] = 0;
+}
+
+typedef void (*EdidProcedure)(CATMMLIB_POINTER, CATALYST_ASCIIW);
+
+static bool measure_field(EdidProcedure call, const CATALYST_BYTE* edid, const char* expected,
+    unsigned long calls, double* elapsed) {
+    CATALYST_ASCII_CODE_UNIT output[14];
+    size_t length = std::strlen(expected) + 1;
+    std::memset(output, 0xA5, sizeof(output));
+    std::clock_t start = std::clock();
+    if (start == (std::clock_t) -1) return false;
+    for (unsigned long j = 0; j < calls; ++j) {
+        call(edid, output);
+        sink ^= (CATALYST_BYTE) (output[0] ^ output[length - 1]);
+    }
+    std::clock_t end = std::clock();
+    if (end == (std::clock_t) -1 || end < start ||
+        std::memcmp(output, expected, length) != 0) return false;
+    *elapsed = (double) (end - start) / CLOCKS_PER_SEC;
+    return true;
+}
+
+static bool benchmark_field(const char* name, const CATALYST_BYTE* edid, const char* expected,
+    EdidProcedure native, EdidProcedure c, EdidProcedure cpp) {
+    std::printf("\n%s\n", name);
+    EdidProcedure procedures[] = {native, c, cpp};
+    unsigned long calls[3] = {64, 64, 64};
+    double samples[3][3];
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        double elapsed = 0;
+        if (!measure_field(procedures[mode], edid, expected, 1, &elapsed)) return false;
+        for (;;) {
+            if (!measure_field(procedures[mode], edid, expected, calls[mode], &elapsed)) return false;
+            if (elapsed >= 0.025 || calls[mode] >= 16777216UL) break;
+            calls[mode] *= 2;
+        }
+    }
+    for (unsigned j = 0; j < 3; ++j)
+        for (unsigned k = 0; k < 3; ++k) {
+            unsigned mode = j & 1 ? 2 - k : k;
+            if (!measure_field(procedures[mode], edid, expected, calls[mode], &samples[mode][j])) return false;
+        }
+
+    const char* labels[] = {"Native C reference", "Catalyst C", "Catalyst C++"};
+    double baseline = 0;
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        double elapsed = median(samples[mode]);
+        if (elapsed < 0.001 || elapsed * CLOCKS_PER_SEC < 20) {
+            std::printf("  %s: timing unavailable\n", labels[mode]); continue;
+        }
+        double ns = elapsed * 1e9 / calls[mode];
+        if (!mode) baseline = ns;
+        std::printf("  %-21s %lu calls/sample; %.1f ns/call; %.0f calls/s", labels[mode], calls[mode], ns, calls[mode] / elapsed);
+        if (mode && baseline > 0) std::printf("; %+.2f%% vs native", (ns / baseline - 1) * 100);
+        std::printf("\n");
+    }
+    return true;
+}
+
+static bool benchmark_edid_fields() {
+    std::printf("\nEDID field extraction (synthetic base blocks; no native display required)\n");
+    CATALYST_BYTE edid[128];
+    std::memset(edid, 0, sizeof(edid));
+    edid[0x6C + 3] = 0xFC;
+    std::memcpy(edid + 0x6C + 5, "  Catalyst  \n", 13);
+    edid[8] = 0x10; edid[9] = 0xAC;
+    bool ok = benchmark_field("athdv_edid_get_descriptor (last slot)", edid, "Catalyst",
+        native_descriptor, athdv_edid_get_descriptor, catalyst::device::edid_get_descriptor);
+    if (!benchmark_field("athdv_edid_get_manufacturer (valid)", edid, "DEL",
+        native_manufacturer, athdv_edid_get_manufacturer, catalyst::device::edid_get_manufacturer)) ok = false;
+    std::memset(edid, 0, sizeof(edid));
+    if (!benchmark_field("athdv_edid_get_descriptor (absent)", edid, "",
+        native_descriptor, athdv_edid_get_descriptor, catalyst::device::edid_get_descriptor)) ok = false;
+    if (!benchmark_field("athdv_edid_get_manufacturer (invalid letters)", edid, "",
+        native_manufacturer, athdv_edid_get_manufacturer, catalyst::device::edid_get_manufacturer)) ok = false;
+    std::printf("\nEDID field extraction failures: %d\n", ok ? 0 : 1);
+    return ok;
+}
+
 int main(int argc, char** argv) {
     std::printf("ATHDVLIB Performance (Release recommended)\nTarget: %s/%s/%s\n", TARGET_VENDOR, TARGET_SYSTEM, TARGET_ARCHITECTURE);
     std::printf("Median of three CPU-time samples; native retrieval and copying included.\n");
+    if (!benchmark_edid_fields()) return 1;
+    std::printf("\nNative EDID retrieval\n");
     DisplayFixture display;
     if (!display.init(argc > 1 ? argv[1] : 0)) { std::printf("Unavailable: no native display reference.\n"); return 2; }
     CATALYST_NUINT length = 0;

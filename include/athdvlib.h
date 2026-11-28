@@ -43,6 +43,32 @@ ATHDVLIB_API CATALYST_RESULT athdv_display_get_edid(
     CATALYST_NUINT* required
 );
 
+/* -------------------------------------------------------------------------------------------------
+ * C API :: EDID OPERATIONS
+ * ------------------------------------------------------------------------------------------------- */
+
+/** Retrieve the display descriptor from a readable EDID base block.
+ * Edid provides at least 128 readable bytes; output provides 14 writable
+ * ASCII code units, including termination, and does not overlap edid.
+ * Produces an empty string when no decodable descriptor is present.
+ * Extracts the first decodable name; does not validate the entire EDID.
+ */
+ATHDVLIB_API void athdv_edid_get_descriptor(
+    CATMMLIB_POINTER edid,
+    CATALYST_ASCIIW output
+);
+
+/** Retrieve the manufacturer identifier from a readable EDID base block.
+ * Edid provides at least 128 readable bytes; output provides 4 writable
+ * ASCII code units, including termination, and does not overlap edid.
+ * Produces an empty string when no decodable identifier is present.
+ * Extracts the three EISA letters; does not validate the entire EDID.
+ */
+ATHDVLIB_API void athdv_edid_get_manufacturer(
+    CATMMLIB_POINTER edid,
+    CATALYST_ASCIIW output
+);
+
 #ifdef __cplusplus
 } /* extern C */
 #endif

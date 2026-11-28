@@ -86,14 +86,14 @@ elseif(TARGET_PLATFORM_WIN32)
 elseif(TARGET_PLATFORM_DARWIN)
     set(MODULE_SOURCE "src/athdvlib.darwin.cpp")
 else()
-    set(MODULE_SOURCE "src/athdvlib.cpp")
+    set(MODULE_SOURCE "src/athdvlib.unsupported.cpp")
 endif()
 add_library(athdvlib_shared SHARED)
 add_library(athdvlib_static STATIC)
 configure_target(
     NAME athdv
     TARGETS athdvlib_shared athdvlib_static
-    SOURCES ${MODULE_SOURCE}
+    SOURCES src/athdvlib.cpp ${MODULE_SOURCE}
 )
 target_compile_definitions(athdvlib_shared PRIVATE ATHDVLIB_EXPORTS INTERFACE ATHDVLIB_USE_DLL)
 foreach(KIND shared static)

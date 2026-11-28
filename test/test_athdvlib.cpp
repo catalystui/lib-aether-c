@@ -14,6 +14,93 @@ static bool unchanged(const CATALYST_BYTE* bytes, size_t n) {
     for (size_t i = 0; i < n; ++i) if (bytes[i] != 0xA5) return false;
     return true;
 }
+
+typedef void (*EdidProcedure)(CATMMLIB_POINTER, CATALYST_ASCIIW);
+
+/* Check both wrappers against known values and protect the writable extent. */
+static void check_field(const CATALYST_BYTE* edid, EdidProcedure c, EdidProcedure cpp,
+    size_t capacity, const char* expected, const char* label) {
+    CATALYST_BYTE a[16], b[16];
+    std::memset(a, 0xA5, sizeof(a));
+    std::memset(b, 0xA5, sizeof(b));
+    c(edid, a + 1);
+    cpp(edid, b + 1);
+    size_t length = std::strlen(expected) + 1;
+    check(length <= capacity && std::memcmp(a + 1, expected, length) == 0 &&
+        std::memcmp(b + 1, expected, length) == 0 &&
+        a[0] == 0xA5 && b[0] == 0xA5 &&
+        unchanged(a + 1 + capacity, sizeof(a) - 1 - capacity) &&
+        unchanged(b + 1 + capacity, sizeof(b) - 1 - capacity), label);
+}
+
+static void descriptor(const CATALYST_BYTE* edid, const char* expected, const char* label) {
+    check_field(edid, athdv_edid_get_descriptor, catalyst::device::edid_get_descriptor, 14, expected, label);
+}
+
+static void manufacturer(const CATALYST_BYTE* edid, const char* expected, const char* label) {
+    check_field(edid, athdv_edid_get_manufacturer, catalyst::device::edid_get_manufacturer, 4, expected, label);
+}
+
+static void test_edid_fields() {
+    std::printf("\nEDID field extraction (synthetic base blocks)\n");
+    CATALYST_BYTE edid[128];
+    std::memset(edid, 0, sizeof(edid));
+    descriptor(edid, "", "no descriptor");
+    manufacturer(edid, "", "zero manufacturer letters");
+
+    for (unsigned slot = 0; slot < 4; ++slot) {
+        std::memset(edid, 0, sizeof(edid));
+        unsigned offset = 0x36 + slot * 18;
+        edid[offset + 3] = 0xFC;
+        std::memcpy(edid + offset + 5, "  Catalyst  \n", 13);
+        descriptor(edid, "Catalyst", "descriptor slot / space and newline trimming");
+    }
+
+    std::memset(edid, 0, sizeof(edid));
+    edid[0x36 + 3] = 0xFC;
+    std::memcpy(edid + 0x36 + 5, "ABCDEFGHIJKLM", 13);
+    descriptor(edid, "ABCDEFGHIJKLM", "maximum thirteen-character descriptor");
+
+    edid[0x36 + 3] = 0;
+    edid[0x36 + 4] = 0xFC;
+    descriptor(edid, "ABCDEFGHIJKLM", "legacy alternate descriptor tag");
+
+    edid[0x36 + 5] = 0xFF;
+    descriptor(edid, "", "non-ASCII descriptor");
+    edid[0x48 + 3] = 0xFC;
+    std::memcpy(edid + 0x48 + 5, "Next\n", 5);
+    descriptor(edid, "Next", "skip undecodable descriptor");
+    edid[0x36 + 5] = 'A';
+    edid[0x36 + 6] = 0;
+    descriptor(edid, "A", "first decodable descriptor / zero terminator");
+
+    std::memset(edid, 0, sizeof(edid));
+    edid[0x36 + 3] = 0xFC;
+    std::memset(edid + 0x36 + 5, ' ', 13);
+    descriptor(edid, "", "space-only descriptor");
+    edid[0x36] = 1;
+    std::memcpy(edid + 0x36 + 5, "Timing", 6);
+    descriptor(edid, "", "timing block is not a descriptor");
+
+    edid[8] = 0x10; edid[9] = 0xAC;
+    manufacturer(edid, "DEL", "known EISA manufacturer ID");
+
+    /* Exercise every five-bit value in each position, including the split field. */
+    for (unsigned position = 0; position < 3; ++position) {
+        for (unsigned code = 0; code < 32; ++code) {
+            unsigned letters[3] = {1, 13, 26};
+            letters[position] = code;
+            unsigned packed = (letters[0] << 10) | (letters[1] << 5) | letters[2];
+            edid[8] = (CATALYST_BYTE) (packed >> 8);
+            edid[9] = (CATALYST_BYTE) packed;
+            char expected[4] = {'A', 'M', 'Z', 0};
+            if (code >= 1 && code <= 26) expected[position] = (char) ('A' + code - 1);
+            else expected[0] = 0;
+            manufacturer(edid, expected, "manufacturer letter range / bit extraction");
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     const char* path = 0;
     for (int i = 1; i < argc; ++i) {
@@ -21,6 +108,8 @@ int main(int argc, char** argv) {
         else path = argv[i];
     }
     std::printf("ATHDVLIB Tests\nTarget: %s/%s/%s\n", TARGET_VENDOR, TARGET_SYSTEM, TARGET_ARCHITECTURE);
+    test_edid_fields();
+    std::printf("\nNative EDID retrieval\n");
     CATALYST_BYTE guard[8];
     std::memset(guard, 0xA5, sizeof(guard));
     CATALYST_BYTE malformed = 1;
