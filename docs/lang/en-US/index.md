@@ -29,7 +29,7 @@ Aether implements Layer 1: System of the CatalystUI model. It exposes native sys
 Aether exposes capabilities that are system-specific or not available on every Catalyst-compatible system. It preserves native availability and does not emulate unsupported facilities. Windowing belongs to Crystal. Aether identifies system and device facilities; discovery does not implement general-purpose device communication, event processing or report submission.
 
 > [!NOTE]
-> Aether is in early development (1.0.0-alpha.1). Native system identification and initial device and display discovery are implemented for Windows, macOS, and Linux; native metadata and EDID availability vary by platform. API and ABI stability are not yet guaranteed.
+> Aether is in early development (1.0.0-alpha.1). Native system identification and device and display discovery (including Darwin USB/PCI registry services) are implemented for Windows, macOS, and Linux; native metadata and EDID availability vary by platform. API and ABI stability are not yet guaranteed.
 
 ## Libraries
 
@@ -108,7 +108,7 @@ ATHIDLIB verification covers system identification and short-buffer preservation
 
 Performance programs compare the public C API and C++ wrappers using CPU-time samples. ATHIDLIB also measures its backend and independent native references where equivalent values are available; direct references omit some validation. ATHDVLIB measures full enumeration, cached metadata and EDID retrieval, and instance and native handle lookups. Its direct Darwin HID discovery reference is narrower than full enumeration and is not an equivalent overhead baseline. Unavailable capabilities are reported separately from failures.
 
-The configured Linux CI builds pass. macOS ARM64 manual verification covers system identification and device discovery, including display identification and primary-display lookup (514 ATHDVLIB checks passed, no failures). The internal display did not expose EDID through the current acquisition path. Successful EDID acquisition and Windows/Linux display hardware execution remain unverified.
+The configured Linux CI builds pass. macOS ARM64 manual verification covers system identification and device discovery, including display identification and primary-display lookup (514 ATHDVLIB checks passed, no failures). The internal display did not expose EDID through the current acquisition path. Successful EDID acquisition, Darwin USB/PCI registry discovery, and Windows/Linux display hardware execution remain unverified.
 
 ## AI-Assisted Development
 
