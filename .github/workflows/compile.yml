@@ -64,6 +64,16 @@ jobs:
       - name: Compile libraries
         run: cmake --build target/ci --parallel
 
+      - name: Run verification
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($name in 'test_athidlib', 'test_athdvlib') {
+            & "./build/linux/linux/${{ matrix.arch }}/release/$name"
+            if ($LASTEXITCODE -notin 0,2) { throw "$name failed: $LASTEXITCODE" }
+            if ($LASTEXITCODE -eq 2) { Write-Host "::notice::$name reported unavailable native facilities." }
+          }
+          exit 0
+
       - name: Compile public C headers
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -172,3 +182,16 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cmake --build target/ci --config Release --parallel
+      - name: Run native verification
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $output = 'build/${{ matrix.vendor }}/${{ matrix.system }}/${{ matrix.arch }}/release'
+          $suffix = if ('${{ matrix.vendor }}' -eq 'microsoft') { '.exe' } else { '' }
+          foreach ($name in 'test_athidlib', 'test_athdvlib') {
+            $path = Join-Path $output "$name$suffix"
+            if (!(Test-Path $path -PathType Leaf)) { throw "Missing verification program: $path" }
+            & "./$path"
+            if ($LASTEXITCODE -notin 0,2) { throw "$name failed: $LASTEXITCODE" }
+            if ($LASTEXITCODE -eq 2) { Write-Host "::notice::$name reported unavailable native facilities." }
+          }
+          exit 0

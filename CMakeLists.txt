@@ -116,3 +116,18 @@ if(CORE_IMPORTED AND (TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN))
     )
 endif()
 
+option(CATALYST_AETHER_BUILD_TESTS "Build Aether's standalone verification and performance programs" ${PROJECT_IS_TOP_LEVEL})
+if(CATALYST_AETHER_BUILD_TESTS)
+    define_test_executables(
+        STATIC_DEPENDS
+            athidlib_static
+        SHARED_DEPENDS
+            athidlib_shared
+    )
+    target_link_libraries(test_athdvlib PRIVATE Catalyst::athdv_static)
+    if(TARGET_PLATFORM_WIN32)
+        target_link_libraries(test_athdvlib PRIVATE user32)
+    elseif(TARGET_PLATFORM_DARWIN)
+        target_link_libraries(test_athdvlib PRIVATE "-framework CoreGraphics")
+    endif()
+endif()
