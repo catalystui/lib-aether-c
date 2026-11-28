@@ -17,7 +17,7 @@ endif()
 # Reuse a parent's Core targets; otherwise select one pinned source revision
 # or an explicitly requested installed package for the entire build.
 option(CATALYST_AETHER_USE_INSTALLED_CORE "Consume an installed CatalystCore package" OFF)
-set(CATALYST_CORE_REVISION "f11851fcfb6d4ddfaa802ee92ddc01bba69f810f" CACHE STRING "Core source revision")
+set(CATALYST_CORE_REVISION "d38bc2ad20a34dcfa91c2ea61ce914e3ce40e15c" CACHE STRING "Core source revision")
 if(NOT TARGET Catalyst::catalyst)
     if(CATALYST_AETHER_USE_INSTALLED_CORE)
         find_package(CatalystCore 1.0.0 EXACT CONFIG REQUIRED GLOBAL)

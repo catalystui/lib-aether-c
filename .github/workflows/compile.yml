@@ -69,6 +69,16 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           & "./build/linux/linux/${{ matrix.arch }}/release/test_athidlib"
 
+      - name: Run device discovery verification
+        run: |
+          # The standalone program returns 2 for unavailable native properties.
+          # Preserve genuine failures (1) and unexpected termination.
+          $PSNativeCommandUseErrorActionPreference = $false
+          & "./build/linux/linux/${{ matrix.arch }}/release/test_athdvlib"
+          if ($LASTEXITCODE -notin 0,2) { throw "ATHDVLIB verification failed: $LASTEXITCODE" }
+          if ($LASTEXITCODE -eq 2) { Write-Host "::notice::Some native device capabilities were unavailable." }
+          exit 0
+
       - name: Compile public C headers
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -113,6 +123,10 @@ jobs:
             -DCATALYST_AETHER_USE_INSTALLED_CORE=ON "-DCMAKE_PREFIX_PATH=$prefix"
           cmake --build target/ci-package --parallel
           & "./$output/test_athidlib"
+          $PSNativeCommandUseErrorActionPreference = $false
+          & "./$output/test_athdvlib"
+          if ($LASTEXITCODE -notin 0,2) { throw "Installed-Core ATHDVLIB verification failed: $LASTEXITCODE" }
+          $PSNativeCommandUseErrorActionPreference = $true
 
           # Link and run the existing verification program against shared Aether.
           # Its Core dependency must resolve from the installed package.
