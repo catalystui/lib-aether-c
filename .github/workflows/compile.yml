@@ -1,4 +1,4 @@
-name: Compile headers
+name: Compile
 
 on:
   push:
@@ -58,7 +58,11 @@ jobs:
             -DCMAKE_C_STANDARD_REQUIRED=ON -DCMAKE_CXX_STANDARD_REQUIRED=ON `
             -DCMAKE_C_EXTENSIONS=OFF -DCMAKE_CXX_EXTENSIONS=OFF `
             -DCMAKE_C_FLAGS=${{ matrix.flags }} -DCMAKE_CXX_FLAGS=${{ matrix.flags }} `
-            -DTARGET_VENDOR=linux -DTARGET_SYSTEM=linux -DTARGET_ARCHITECTURE=${{ matrix.arch }}
+            -DTARGET_VENDOR=linux -DTARGET_SYSTEM=linux -DTARGET_ARCHITECTURE=${{ matrix.arch }} `
+            -DCATALYST_CORE_INSTALL=ON
+
+      - name: Compile libraries
+        run: cmake --build target/ci --parallel
 
       - name: Compile public C headers
         run: |
@@ -83,3 +87,88 @@ jobs:
             $relative = [IO.Path]::GetRelativePath((Resolve-Path include).Path, $header.FullName)
             "#include `"$relative`"" | g++ ${{ matrix.flags }} -std=c++${{ matrix.cpp }} -pedantic-errors -Iinclude -Itarget/ci/_deps/catalystcore-src/include -Itarget/ci/generated -x c++ -fsyntax-only -
           }
+
+      - name: Verify installed Core consumption
+        if: matrix.arch == 'x64'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $prefix = Join-Path (Resolve-Path target/ci).Path 'core-package'
+          cmake --install target/ci --prefix "$prefix"
+
+          # Isolate source-built artifacts from the package-consumption build.
+          $output = 'build/linux/linux/${{ matrix.arch }}/release'
+          Move-Item $output target/ci/source-output
+          cmake -S . -B target/ci-package -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ `
+            -DCMAKE_C_STANDARD=${{ matrix.c }} -DCMAKE_CXX_STANDARD=${{ matrix.cpp }} `
+            -DCMAKE_C_STANDARD_REQUIRED=ON -DCMAKE_CXX_STANDARD_REQUIRED=ON `
+            -DCMAKE_C_EXTENSIONS=OFF -DCMAKE_CXX_EXTENSIONS=OFF `
+            -DCMAKE_C_FLAGS=${{ matrix.flags }} -DCMAKE_CXX_FLAGS=${{ matrix.flags }} `
+            -DTARGET_VENDOR=linux -DTARGET_SYSTEM=linux -DTARGET_ARCHITECTURE=${{ matrix.arch }} `
+            -DCATALYST_AETHER_USE_INSTALLED_CORE=ON "-DCMAKE_PREFIX_PATH=$prefix"
+          cmake --build target/ci-package --parallel
+
+  native:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS ARM64
+            runner: macos-15
+            vendor: apple
+            system: darwin24.6
+            arch: arm64
+          - name: Windows x64
+            runner: windows-2022
+            vendor: microsoft
+            system: nt10.0
+            arch: x64
+          - name: Windows ARM64
+            runner: windows-11-arm
+            vendor: microsoft
+            system: nt10.0
+            arch: arm64
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        if: matrix.runner != 'windows-11-arm'
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:RUNNER_OS -eq 'Windows' -and $env:RUNNER_ARCH -eq 'ARM64') { cmake --version }
+          else { python -m pip install 'cmake>=4.3,<5' }
+      - name: Configure
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $options = @(
+            '-S', '.', '-B', 'target/ci',
+            '-DCMAKE_BUILD_TYPE=Release',
+            '-DCMAKE_C_STANDARD=99', '-DCMAKE_CXX_STANDARD=11',
+            '-DCMAKE_C_STANDARD_REQUIRED=ON', '-DCMAKE_CXX_STANDARD_REQUIRED=ON',
+            '-DCMAKE_C_EXTENSIONS=OFF', '-DCMAKE_CXX_EXTENSIONS=OFF',
+            '-DTARGET_VENDOR=${{ matrix.vendor }}',
+            '-DTARGET_SYSTEM=${{ matrix.system }}',
+            '-DTARGET_ARCHITECTURE=${{ matrix.arch }}'
+          )
+          if ('${{ matrix.vendor }}' -eq 'microsoft') {
+            # MSVC implements C17 and C++14 as its oldest selectable standards.
+            $generator = if ('${{ matrix.arch }}' -eq 'arm64') { 'Visual Studio 18 2026' } else { 'Visual Studio 17 2022' }
+            $platform = if ('${{ matrix.arch }}' -eq 'arm64') { 'ARM64' } else { 'x64' }
+            $options += @('-G', $generator, '-A', $platform, '-DCMAKE_C_STANDARD=17', '-DCMAKE_CXX_STANDARD=14', '-DCMAKE_C_FLAGS_INIT=/Zc:__STDC__', '-DCMAKE_CXX_FLAGS_INIT=/Zc:__cplusplus')
+          } else {
+            $options += @('-G', 'Ninja', '-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_OSX_ARCHITECTURES=arm64', '-DCMAKE_OSX_DEPLOYMENT_TARGET=15.7')
+          }
+          cmake @options
+      - name: Compile libraries
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake --build target/ci --config Release --parallel
