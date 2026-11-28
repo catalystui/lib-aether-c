@@ -24,18 +24,16 @@ static catalyst::STATUS_CODE athdv_mac_number(IOHIDDeviceRef hid, CFStringRef ke
         return catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT;
     *number = (CATALYST_ULONG) n; return catalyst::STATUS_CODE_SUCCESS;
 }
-static catalyst::STATUS_CODE athdv_mac_entry(ATHDVLIB_DEVICES* devices, IOHIDDeviceRef hid) {
+static catalyst::STATUS_CODE athdv_mac_entry(ATHDVLIB_DEVICE* d, IOHIDDeviceRef hid) {
     uint64_t native_id;
     io_service_t service = IOHIDDeviceGetService(hid);
-    if (!service) return catalyst::STATUS_CODE_SUCCESS;
+    if (!service) return catalyst::STATUS_CODE_ERROR_NOT_FOUND;
     kern_return_t err = IORegistryEntryGetRegistryEntryID(service, &native_id);
     if (err != KERN_SUCCESS) return athdv_mac_status(err);
-    ATHDVLIB_DEVICE* d;
-    catalyst::RESULT r = athdv_native_add(devices, &d);
-    if (!catalyst::status_code_is_success(r.status)) return r.status;
-    d->scheme = (CATALYST_ASCII) "darwin-hid"; d->type = ATHDVLIB_DEVICE_LOGICAL;
-    athdv_mac_hex(d->identifier.value, (CATALYST_ULONG) native_id, 16);
-    d->identifier.status = catalyst::STATUS_CODE_SUCCESS;
+    d->scheme = (CATALYST_ASCII) "darwin-hid";
+    athdv_mac_hex(d->identity, (CATALYST_ULONG) native_id, 16);
+    d->registry_id = (CATALYST_ULONG) native_id;
+    athdv_reference_add(d, "darwin-hid", &d->registry_id, sizeof(d->registry_id));
     athdv_mac_text(hid, CFSTR(kIOHIDManufacturerKey), &d->manufacturer);
     athdv_mac_text(hid, CFSTR(kIOHIDProductKey), &d->product);
     athdv_mac_text(hid, CFSTR(kIOHIDSerialNumberKey), &d->serial);
@@ -60,6 +58,15 @@ static catalyst::STATUS_CODE athdv_mac_entry(ATHDVLIB_DEVICES* devices, IOHIDDev
     else if (ps != catalyst::STATUS_CODE_SUCCESS && ps != catalyst::STATUS_CODE_ERROR_NOT_FOUND) d->hwid_status = ps;
     d->revision.status = athdv_mac_number(hid, CFSTR(kIOHIDVersionNumberKey), &revision);
     if (d->revision.status == catalyst::STATUS_CODE_SUCCESS) athdv_mac_hex(d->revision.value, revision, 16);
+    CATALYST_ULONG page = 0, usage = 0;
+    d->usage_status = athdv_mac_number(hid, CFSTR(kIOHIDPrimaryUsagePageKey), &page);
+    if (d->usage_status == CATALYST_STATUS_CODE_SUCCESS)
+        d->usage_status = athdv_mac_number(hid, CFSTR(kIOHIDPrimaryUsageKey), &usage);
+    if (d->usage_status == CATALYST_STATUS_CODE_SUCCESS) {
+        if (page > 65535 || usage > 65535) d->usage_status = CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT;
+        else { d->usage.page = (CATALYST_USHORT) page; d->usage.usage = (CATALYST_USHORT) usage; }
+    }
+    athdv_capability_add(d, "hid-usage", d->usage_status, &d->usage, sizeof(d->usage));
     CFArrayRef elements = IOHIDDeviceCopyMatchingElements(hid, 0, kIOHIDOptionsTypeNone);
     if (elements) {
         d->capability_status = catalyst::STATUS_CODE_SUCCESS;
@@ -144,92 +151,137 @@ static void athdv_mac_display_edid(ATHDVLIB_DEVICE* d, CGDirectDisplayID id, con
     if (match) CFRelease(match);
 }
 
-static catalyst::STATUS_CODE athdv_mac_displays(ATHDVLIB_DEVICES* snapshot) {
-    uint32_t count = 0;
-    if (CGGetOnlineDisplayList(0, 0, &count) != kCGErrorSuccess) return CATALYST_STATUS_CODE_ERROR_IO_ERROR;
-    if (!count) return CATALYST_STATUS_CODE_SUCCESS;
-    if ((CATALYST_ULONG) count > CATALYST_NUINT_MAX / sizeof(CGDirectDisplayID)) return CATALYST_STATUS_CODE_ERROR_BUFFER_OVERFLOW;
-    CATMMLIB_POINTERW memory = 0;
-    catalyst::RESULT r = catmm_alloc(&memory, (catalyst::NUINT) count * sizeof(CGDirectDisplayID));
-    if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return r.status;
-    CGDirectDisplayID* ids = (CGDirectDisplayID*) memory;
-    uint32_t actual = 0;
-    catalyst::STATUS_CODE status = CATALYST_STATUS_CODE_SUCCESS;
-    if (CGGetOnlineDisplayList(count, ids, &actual) != kCGErrorSuccess || actual > count) status = CATALYST_STATUS_CODE_ERROR_IO_ERROR;
-    for (uint32_t j = 0; j < actual && status == CATALYST_STATUS_CODE_SUCCESS; ++j) {
-        CGDirectDisplayID id = ids[j];
-        ATHDVLIB_DEVICE* d;
-        r = athdv_native_add(snapshot, &d);
-        if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) { status = r.status; break; }
-        athdv_display_init(&d->display);
-        d->display.handle = (catalyst::NUINT) id;
-        d->display.handle_status = CATALYST_STATUS_CODE_SUCCESS;
-        d->type = ATHDVLIB_DEVICE_LOGICAL;
-        d->scheme = (CATALYST_ASCII) "darwin-display";
-        athdv_mac_hex(d->identifier.value, id, 8);
-        d->identifier.status = CATALYST_STATUS_CODE_SUCCESS;
-        d->capability_status = CATALYST_STATUS_CODE_SUCCESS;
-        d->output = CATALYST_TRUE;
-        uint32_t vendor = CGDisplayVendorNumber(id), product = CGDisplayModelNumber(id);
-        if (vendor && (d->hwid_status = athdv_native_hwid_alloc(d, 1)) == catalyst::STATUS_CODE_SUCCESS) {
-            d->hwid_scheme = (CATALYST_ASCII) "darwin-display-model";
-            athdv_mac_hex(d->hwids[0].value, vendor, 8);
-            d->hwids[0].value[8] = ':';
-            athdv_mac_hex(d->hwids[0].value + 9, product, 8);
-            d->hwids[0].status = CATALYST_STATUS_CODE_SUCCESS;
-            d->hwid_count = 1;
-        }
-        uint32_t serial = CGDisplaySerialNumber(id);
-        if (serial) {
-            athdv_mac_hex(d->serial.value, serial, 8);
-            d->serial.status = CATALYST_STATUS_CODE_SUCCESS;
-        }
-        if (CGDisplayIsBuiltin(id)) {
-            const char name[] = "Built-in display";
-            catmm_copy(d->descriptor.value, name, sizeof(name));
-            d->descriptor.status = CATALYST_STATUS_CODE_SUCCESS;
-        }
-        athdv_mac_display_edid(d, id, ids, actual);
+static void athdv_mac_fill_display(ATHDVLIB_DEVICE* d, CGDirectDisplayID id, const CGDirectDisplayID* ids, uint32_t count) {
+    athdv_display_init(&d->display);
+    d->display.handle = (catalyst::NUINT) id;
+    d->display.handle_status = CATALYST_STATUS_CODE_SUCCESS;
+    d->scheme = (CATALYST_ASCII) "darwin-display";
+    athdv_mac_hex(d->identity, id, 8);
+    d->display_id = (CATALYST_UINT) id;
+    athdv_reference_add(d, "darwin-display", &d->display_id, sizeof(d->display_id));
+    d->capability_status = CATALYST_STATUS_CODE_SUCCESS;
+    d->output = CATALYST_TRUE;
+    uint32_t vendor = CGDisplayVendorNumber(id), product = CGDisplayModelNumber(id);
+    if (vendor && (d->hwid_status = athdv_native_hwid_alloc(d, 1)) == catalyst::STATUS_CODE_SUCCESS) {
+        d->hwid_scheme = (CATALYST_ASCII) "darwin-display-model";
+        athdv_mac_hex(d->hwids[0].value, vendor, 8);
+        d->hwids[0].value[8] = ':';
+        athdv_mac_hex(d->hwids[0].value + 9, product, 8);
+        d->hwids[0].status = CATALYST_STATUS_CODE_SUCCESS;
+        d->hwid_count = 1;
     }
-    r = catmm_free(memory);
-    return CATALYST_STATUS_CODE_IS_SUCCESS(r.status) ? status : r.status;
+    uint32_t serial = CGDisplaySerialNumber(id);
+    if (serial) {
+        athdv_mac_hex(d->serial.value, serial, 8);
+        d->serial.status = CATALYST_STATUS_CODE_SUCCESS;
+    }
+    if (CGDisplayIsBuiltin(id)) {
+        const char name[] = "Built-in display";
+        catmm_copy(d->descriptor.value, name, sizeof(name));
+        d->descriptor.status = CATALYST_STATUS_CODE_SUCCESS;
+    }
+    athdv_mac_display_edid(d, id, ids, count);
 }
 
-CATALYST_RESULT athdv_devices_enumerate(ATHDVLIB_DEVICES** devices) {
-    *devices = 0;
+static catalyst::STATUS_CODE athdv_mac_display_list(CGDirectDisplayID** ids, uint32_t* count) {
+    *ids = 0; *count = 0;
+    uint32_t capacity = 0;
+    if (CGGetOnlineDisplayList(0, 0, &capacity) != kCGErrorSuccess) return CATALYST_STATUS_CODE_ERROR_IO_ERROR;
+    if (!capacity) return CATALYST_STATUS_CODE_SUCCESS;
+    if ((CATALYST_ULONG) capacity > CATALYST_NUINT_MAX / sizeof(CGDirectDisplayID)) return CATALYST_STATUS_CODE_ERROR_BUFFER_OVERFLOW;
+    CATMMLIB_POINTERW memory = 0;
+    catalyst::RESULT r = catmm_alloc(&memory, (catalyst::NUINT) capacity * sizeof(CGDirectDisplayID));
+    if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return r.status;
+    *ids = (CGDirectDisplayID*) memory;
+    if (CGGetOnlineDisplayList(capacity, *ids, count) != kCGErrorSuccess || *count > capacity) {
+        r = catmm_free(memory); *ids = 0; *count = 0;
+        return CATALYST_STATUS_CODE_IS_SUCCESS(r.status) ? CATALYST_STATUS_CODE_ERROR_IO_ERROR : r.status;
+    }
+    return CATALYST_STATUS_CODE_SUCCESS;
+}
+
+catalyst::STATUS_CODE athdv_native_discover(ATHDVLIB_DEVICES* devices) {
     IOHIDManagerRef manager = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
-    if (!manager) return catalyst::RESULT(catalyst::STATUS_CODE_ERROR_ALLOCATION_FAILED, 0x01, 0x01, 0);
+    if (!manager) return CATALYST_STATUS_CODE_ERROR_ALLOCATION_FAILED;
     IOHIDManagerSetDeviceMatching(manager, 0);
     CFSetRef set = IOHIDManagerCopyDevices(manager);
-    CATMMLIB_POINTERW memory = 0;
-    catalyst::RESULT r = catmm_alloc(&memory, sizeof(ATHDVLIB_DEVICES));
-    if (!catalyst::status_code_is_success(r.status)) { if (set) CFRelease(set); CFRelease(manager); return catalyst::RESULT(r.status, 0x01, 0x02, r.detail); }
-    ATHDVLIB_DEVICES* snapshot = (ATHDVLIB_DEVICES*) memory;
-    catalyst::STATUS_CODE status = catalyst::STATUS_CODE_SUCCESS;
+    catalyst::STATUS_CODE status = CATALYST_STATUS_CODE_SUCCESS;
     if (set) {
         CFIndex count = CFSetGetCount(set);
-        if (count < 0 || (CATALYST_ULONG) count > CATALYST_NUINT_MAX / sizeof(CFTypeRef)) status = catalyst::STATUS_CODE_ERROR_BUFFER_OVERFLOW;
+        if (count < 0 || (CATALYST_ULONG) count > CATALYST_NUINT_MAX / sizeof(CFTypeRef)) status = CATALYST_STATUS_CODE_ERROR_BUFFER_OVERFLOW;
         else if (count) {
             CATMMLIB_POINTERW values = 0;
-            r = catmm_alloc(&values, (catalyst::NUINT) count * sizeof(CFTypeRef));
-            if (!catalyst::status_code_is_success(r.status)) status = r.status;
+            catalyst::RESULT r = catmm_alloc(&values, (catalyst::NUINT) count * sizeof(CFTypeRef));
+            if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) status = r.status;
             else {
                 CFSetGetValues(set, (const void**) values);
-                for (CFIndex j = 0; j < count && status == catalyst::STATUS_CODE_SUCCESS; ++j)
-                    status = athdv_mac_entry(snapshot, ((IOHIDDeviceRef*) values)[j]);
+                for (CFIndex j = 0; j < count && status == CATALYST_STATUS_CODE_SUCCESS; ++j) {
+                    io_service_t service = IOHIDDeviceGetService(((IOHIDDeviceRef*) values)[j]);
+                    if (!service) continue;
+                    uint64_t id = 0;
+                    kern_return_t err = IORegistryEntryGetRegistryEntryID(service, &id);
+                    if (err != KERN_SUCCESS) status = athdv_mac_status(err);
+                    else {
+                        CATALYST_ULONG native = (CATALYST_ULONG) id;
+                        status = athdv_discovery_add(devices, "darwin-hid", &native, sizeof(native));
+                    }
+                }
                 r = catmm_free(values);
-                if (!catalyst::status_code_is_success(r.status)) status = r.status;
+                if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) status = r.status;
             }
         }
         CFRelease(set);
     }
     CFRelease(manager);
-    if (status == CATALYST_STATUS_CODE_SUCCESS) status = athdv_mac_displays(snapshot);
-    if (status != catalyst::STATUS_CODE_SUCCESS) {
-        r = athdv_devices_free(snapshot);
-        if (!catalyst::status_code_is_success(r.status)) return catalyst::RESULT(r.status, 0x01, 0x03, r.detail);
-        return catalyst::RESULT(status, 0x01, 0x05, 0);
+    if (status != CATALYST_STATUS_CODE_SUCCESS) return status;
+    CGDirectDisplayID* ids = 0; uint32_t count = 0;
+    status = athdv_mac_display_list(&ids, &count);
+    if (status != CATALYST_STATUS_CODE_SUCCESS) return status;
+    for (uint32_t j = 0; j < count && status == CATALYST_STATUS_CODE_SUCCESS; ++j) {
+        CATALYST_UINT id = (CATALYST_UINT) ids[j];
+        status = athdv_discovery_add(devices, "darwin-display", &id, sizeof(id));
     }
-    *devices = snapshot;
-    return catalyst::RESULT(catalyst::STATUS_CODE_SUCCESS, 0x01, 0x06, 0);
+    if (ids) {
+        catalyst::RESULT r = catmm_free(ids);
+        if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return r.status;
+    }
+    return status;
+}
+
+catalyst::STATUS_CODE athdv_native_resolve(const ATHDVLIB_REFERENCE* ref, ATHDVLIB_DEVICE* d) {
+    if (athdv_scheme(ref->scheme, "darwin-hid")) {
+        CATALYST_ULONG id;
+        if (ref->size != sizeof(id) || !ref->data) return CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT;
+        catmm_copy(&id, ref->data, sizeof(id));
+        CFMutableDictionaryRef matching = IORegistryEntryIDMatching((uint64_t) id);
+        if (!matching) return CATALYST_STATUS_CODE_ERROR_ALLOCATION_FAILED;
+        io_service_t service = IOServiceGetMatchingService(kIOMasterPortDefault, matching);
+        if (!service) return CATALYST_STATUS_CODE_ERROR_NOT_FOUND;
+        IOHIDDeviceRef hid = IOHIDDeviceCreate(kCFAllocatorDefault, service);
+        IOObjectRelease(service);
+        if (!hid) return CATALYST_STATUS_CODE_ERROR_NOT_FOUND;
+        catalyst::STATUS_CODE status = athdv_mac_entry(d, hid);
+        CFRelease(hid);
+        if (status == CATALYST_STATUS_CODE_SUCCESS && d->registry_id != id) return CATALYST_STATUS_CODE_ERROR_INVALID_STATE;
+        return status;
+    }
+    if (athdv_scheme(ref->scheme, "darwin-display")) {
+        CATALYST_UINT id;
+        if (ref->size != sizeof(id) || !ref->data) return CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT;
+        catmm_copy(&id, ref->data, sizeof(id));
+        CGDirectDisplayID* ids = 0; uint32_t count = 0;
+        catalyst::STATUS_CODE status = athdv_mac_display_list(&ids, &count);
+        if (status != CATALYST_STATUS_CODE_SUCCESS) return status;
+        status = CATALYST_STATUS_CODE_ERROR_NOT_FOUND;
+        for (uint32_t j = 0; j < count; ++j) if (ids[j] == id) {
+            athdv_mac_fill_display(d, ids[j], ids, count);
+            status = CATALYST_STATUS_CODE_SUCCESS; break;
+        }
+        if (ids) {
+            catalyst::RESULT r = catmm_free(ids);
+            if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return r.status;
+        }
+        return status;
+    }
+    return CATALYST_STATUS_CODE_ERROR_NOT_IMPLEMENTED;
 }

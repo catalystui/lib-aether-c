@@ -47,7 +47,7 @@ Aether exposes native system identity and interaction-device facilities that are
 
 **[ATHDVLIB](api-reference/athdvlib/index.md)**
 
-<p style="margin:0 0 0.85rem;max-width:20rem;">Discover native devices and displays, retrieve hardware and instance identifiers and EDID, and resolve native display handles.</p>
+<p style="margin:0 0 0.85rem;max-width:20rem;">Discover native references or resolve independently supplied references, and retrieve device identity, metadata and named capabilities.</p>
 <small style="opacity:0.8;margin-top:auto;">Link: <code>athdv</code></small>
 </div>
 </div>
@@ -104,11 +104,11 @@ Run the standalone programs from the configured output directory, using Release 
 ./perf_athdvlib
 ```
 
-ATHIDLIB verification covers system identification and short-buffer preservation. ATHDVLIB verifies snapshot ownership, metadata, exact instance lookup, display identification, available EDID bytes, and native display lookup. On Windows and macOS the test obtains the primary display handle independently from the OS. Use `test_athdvlib --verbose` for individual successful checks.
+ATHIDLIB verification covers system identification and short-buffer preservation. ATHDVLIB verifies native discovery, direct reference resolution, metadata and named capability contracts, reference round trips, and resolved-device lifetime independent of discovery. On Windows and macOS the test obtains a primary display reference independently from the OS. Use `test_athdvlib --verbose` for individual successful checks.
 
-Performance programs compare the public C API and C++ wrappers using CPU-time samples. ATHIDLIB also measures its backend and independent native references where equivalent values are available; direct references omit some validation. ATHDVLIB measures full enumeration, cached metadata and EDID retrieval, and instance and native handle lookups. Its direct Darwin HID discovery reference is narrower than full enumeration and is not an equivalent overhead baseline. Unavailable capabilities are reported separately from failures.
+Performance programs compare the public C API and C++ wrappers using CPU-time samples. ATHIDLIB also measures its backend and independent native references where equivalent values are available; direct references omit some validation. ATHDVLIB measures reference discovery, independent resolution and cached named capability lookup. Its direct Darwin HID discovery reference is narrower than full discovery and is not an equivalent overhead baseline. Unavailable capabilities are reported separately from failures.
 
-CI covers Linux x86/x64, macOS ARM64, and Windows x64/ARM64. Prior macOS ARM64 manual verification covered system identification, HID discovery, display identification and primary-display lookup (514 ATHDVLIB checks passed, no failures). The internal display did not expose EDID through the current acquisition path. Windows CI has retrieved 128 bytes of EDID; physical external display verification remains outstanding.
+CI covers Linux x86/x64, macOS ARM64, and Windows x64/ARM64. Prior macOS ARM64 manual verification covered the former snapshot API; the reference-first API requires fresh physical-hardware verification. The internal display did not expose EDID through the current acquisition path. Windows CI has retrieved 128 bytes of EDID; physical external display verification remains outstanding.
 
 ## AI-Assisted Development
 

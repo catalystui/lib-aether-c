@@ -59,17 +59,12 @@ static inline bool same_identifier(const ATHDVLIB_IDENTIFIER& a, const ATHDVLIB_
 }
 
 static inline void print_device(catalyst::NUINT index, const ATHDVLIB_DEVICE* d) {
-    ATHDVLIB_IDENTIFIER id = {0, 0};
-    catalyst::RESULT r = athdv_device_get_identifier(d, &id);
-    std::printf("\nDevice %lu", (unsigned long) index);
-    if (r.status == catalyst::STATUS_CODE_SUCCESS && valid_identifier(id))
-        std::printf(" [%s] %s", (const char*) id.scheme, (const char*) id.value);
-    catalyst::UTF8 manufacturer = 0, product = 0;
-    athdv_device_get_manufacturer(d, &manufacturer);
-    athdv_device_get_product(d, &product);
-    if (manufacturer || product)
-        std::printf(" — %s%s%s", manufacturer ? (const char*) manufacturer : "",
-            manufacturer && product ? " / " : "", product ? (const char*) product : "");
+    ATHDVLIB_IDENTIFIER id;
+    athdv_device_get_identifier(d, &id);
+    ATHDVLIB_METADATA metadata;
+    athdv_device_get_metadata(d, &metadata);
+    std::printf("\nDevice %lu [%s] %s", (unsigned long) index, (const char*) id.scheme, (const char*) id.value);
+    if (metadata.descriptor.value) std::printf(" — %s", (const char*) metadata.descriptor.value);
     std::printf("\n");
 }
 

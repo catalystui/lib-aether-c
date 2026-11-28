@@ -57,7 +57,9 @@ static void athdv_win_hid(HANDLE handle, ATHDVLIB_DEVICE* d) {
     if (d->capability_status == CATALYST_STATUS_CODE_SUCCESS) {
         d->input = caps.InputReportByteLength ? CATALYST_TRUE : CATALYST_FALSE;
         d->output = caps.OutputReportByteLength ? CATALYST_TRUE : CATALYST_FALSE;
+        d->usage.page = (CATALYST_USHORT) caps.UsagePage; d->usage.usage = (CATALYST_USHORT) caps.Usage;
     }
+    athdv_capability_add(d, "hid-usage", d->capability_status, &d->usage, sizeof(d->usage));
     WCHAR value[256];
     catmm_fill(value, 0, sizeof(value));
     if (HidD_GetManufacturerString(handle, value, sizeof(value))) athdv_win_string(value, 256, &d->manufacturer);
@@ -66,7 +68,7 @@ static void athdv_win_hid(HANDLE handle, ATHDVLIB_DEVICE* d) {
     catmm_fill(value, 0, sizeof(value));
     if (HidD_GetSerialNumberString(handle, value, sizeof(value))) athdv_win_string(value, 256, &d->serial);
 }
-static catalyst::STATUS_CODE athdv_win_scan_hid(ATHDVLIB_DEVICES* snapshot) {
+static catalyst::STATUS_CODE athdv_win_scan_hid(ATHDVLIB_DEVICES* devices) {
     GUID guid;
     HidD_GetHidGuid(&guid);
     HDEVINFO list = SetupDiGetClassDevsW(&guid, 0, 0, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
@@ -86,17 +88,12 @@ static catalyst::STATUS_CODE athdv_win_scan_hid(ATHDVLIB_DEVICES* snapshot) {
         }
         const WCHAR* identity = storage.detail.DevicePath;
         catalyst::NUINT units = (sizeof(storage) - ((const CATALYST_BYTE*) identity - storage.bytes)) / sizeof(WCHAR);
-        ATHDVLIB_DEVICE* d;
-        catalyst::RESULT r = athdv_native_add(snapshot, &d);
-        if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) { status = r.status; break; }
-        d->scheme = (CATALYST_ASCII) "windows-hid";
-        d->type = ATHDVLIB_DEVICE_LOGICAL;
-        athdv_win_string(identity, units, &d->identifier);
-        if (d->identifier.status != CATALYST_STATUS_CODE_SUCCESS) { status = d->identifier.status; break; }
-        athdv_win_metadata(list, &info, d);
-        HANDLE handle = CreateFileW(identity, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
-        if (handle == INVALID_HANDLE_VALUE) d->capability_status = athdv_win_error(GetLastError());
-        else { athdv_win_hid(handle, d); if (!CloseHandle(handle)) { status = athdv_win_error(GetLastError()); break; } }
+        ATHDVLIB_NATIVE_TEXT path;
+        athdv_win_string(identity, units, &path);
+        status = path.status;
+        if (status == CATALYST_STATUS_CODE_SUCCESS)
+            status = athdv_discovery_add(devices, "windows-hid", path.value, athdv_extent(path.value) + 1);
+        if (status != CATALYST_STATUS_CODE_SUCCESS) break;
     }
     if (!SetupDiDestroyDeviceInfoList(list) && status == CATALYST_STATUS_CODE_SUCCESS) status = athdv_win_error(GetLastError());
     return status;
@@ -148,26 +145,90 @@ static void athdv_win_monitor_metadata(const WCHAR* path, ATHDVLIB_DEVICE* d) {
         d->display.edid_status = athdv_win_error(GetLastError());
 }
 
-struct ATHDVLIB_WIN_DISPLAYS {
-    ATHDVLIB_DEVICES* snapshot;
+static catalyst::STATUS_CODE athdv_win_reference_text(const ATHDVLIB_REFERENCE* ref, WCHAR* text, int capacity) {
+    catalyst::STATUS_CODE status = athdv_reference_text(ref);
+    if (status != CATALYST_STATUS_CODE_SUCCESS) return status;
+    if (ref->size > 2147483647U) return CATALYST_STATUS_CODE_ERROR_BUFFER_OVERFLOW;
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char*) ref->data, (int) ref->size, text, capacity))
+        return athdv_win_error(GetLastError());
+    return CATALYST_STATUS_CODE_SUCCESS;
+}
+
+static catalyst::STATUS_CODE athdv_win_resolve_hid(const WCHAR* path, ATHDVLIB_DEVICE* d) {
+    HDEVINFO list = SetupDiCreateDeviceInfoList(0, 0);
+    if (list == INVALID_HANDLE_VALUE) return athdv_win_error(GetLastError());
+    SP_DEVICE_INTERFACE_DATA iface; catmm_fill(&iface, 0, sizeof(iface)); iface.cbSize = sizeof(iface);
+    SP_DEVINFO_DATA info; catmm_fill(&info, 0, sizeof(info)); info.cbSize = sizeof(info);
+    union { SP_DEVICE_INTERFACE_DETAIL_DATA_W detail; CATALYST_BYTE bytes[8192]; } storage;
+    catmm_fill(&storage, 0, sizeof(storage)); storage.detail.cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+    GUID guid; HidD_GetHidGuid(&guid);
+    catalyst::STATUS_CODE status = CATALYST_STATUS_CODE_SUCCESS;
+    if (!SetupDiOpenDeviceInterfaceW(list, path, 0, &iface)) status = athdv_win_error(GetLastError());
+    else if (catmm_compare(&iface.InterfaceClassGuid, &guid, sizeof(guid)) != 0)
+        status = CATALYST_STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED;
+    else if (!SetupDiGetDeviceInterfaceDetailW(list, &iface, &storage.detail, sizeof(storage), 0, &info))
+        status = athdv_win_error(GetLastError());
+    else {
+        const WCHAR* identity = storage.detail.DevicePath;
+        catalyst::NUINT units = (sizeof(storage) - ((const CATALYST_BYTE*) identity - storage.bytes)) / sizeof(WCHAR);
+        status = athdv_win_utf8(identity, units, d->identity, sizeof(d->identity));
+        if (status == CATALYST_STATUS_CODE_SUCCESS) {
+            d->scheme = (CATALYST_ASCII) "windows-hid";
+            athdv_reference_add_text(d, "windows-hid", d->identity);
+            athdv_win_metadata(list, &info, d);
+            HANDLE handle = CreateFileW(identity, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
+            if (handle == INVALID_HANDLE_VALUE) {
+                d->capability_status = athdv_win_error(GetLastError());
+                athdv_capability_add(d, "hid-usage", d->capability_status, 0, 0);
+            } else {
+                athdv_win_hid(handle, d);
+                if (!CloseHandle(handle)) status = athdv_win_error(GetLastError());
+            }
+        }
+    }
+    if (!SetupDiDestroyDeviceInfoList(list) && status == CATALYST_STATUS_CODE_SUCCESS) status = athdv_win_error(GetLastError());
+    return status;
+}
+
+/* Monitor source names/handles can identify multiple cloned monitor endpoints. */
+struct ATHDVLIB_WIN_SCAN {
+    ATHDVLIB_DEVICES* devices;
+    ATHDVLIB_DEVICE* device;
+    const WCHAR* name;
+    HMONITOR handle;
+    bool interface_path;
+    bool matched;
     catalyst::STATUS_CODE status;
 };
 
-static catalyst::STATUS_CODE athdv_win_display_entry(ATHDVLIB_DEVICES* snapshot, HMONITOR handle, const WCHAR* identity,
-    catalyst::NUINT units, const DISPLAY_DEVICEW* monitor) {
-    ATHDVLIB_DEVICE* d;
-    catalyst::RESULT r = athdv_native_add(snapshot, &d);
-    if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return r.status;
+static catalyst::STATUS_CODE athdv_win_display_entry(ATHDVLIB_WIN_SCAN* scan, HMONITOR handle, const WCHAR* source,
+    const WCHAR* identity, catalyst::NUINT units, const DISPLAY_DEVICEW* monitor) {
+    const char* scheme = monitor ? "windows-monitor" : "windows-display-name";
+    if (scan->devices) {
+        ATHDVLIB_NATIVE_TEXT text;
+        athdv_win_string(identity, units, &text);
+        return text.status == CATALYST_STATUS_CODE_SUCCESS ?
+            athdv_discovery_add(scan->devices, scheme, text.value, athdv_extent(text.value) + 1) : text.status;
+    }
+    if (scan->interface_path && (!monitor || CompareStringOrdinal(identity, -1, scan->name, -1, TRUE) != CSTR_EQUAL))
+        return CATALYST_STATUS_CODE_SUCCESS;
+    if (scan->matched) return CATALYST_STATUS_CODE_ERROR_INVALID_STATE;
+    scan->matched = true;
+    ATHDVLIB_DEVICE* d = scan->device;
+    catalyst::STATUS_CODE status = athdv_win_utf8(identity, units, d->identity, sizeof(d->identity));
+    if (status != CATALYST_STATUS_CODE_SUCCESS) return status;
+    d->scheme = (CATALYST_ASCII) (monitor ? "windows-monitor" : "windows-display-source");
     athdv_display_init(&d->display);
     d->display.handle = (catalyst::NUINT) handle;
     d->display.handle_status = CATALYST_STATUS_CODE_SUCCESS;
-    d->type = ATHDVLIB_DEVICE_LOGICAL;
-    d->scheme = (CATALYST_ASCII) (monitor ? "windows-monitor" : "windows-display-source");
-    athdv_win_string(identity, units, &d->identifier);
-    if (d->identifier.status != CATALYST_STATUS_CODE_SUCCESS) return d->identifier.status;
     d->capability_status = CATALYST_STATUS_CODE_SUCCESS;
     d->output = CATALYST_TRUE;
+    athdv_reference_add_text(d, scheme, d->identity);
+    athdv_reference_add(d, "windows-hmonitor", &d->display.handle, sizeof(d->display.handle));
     if (monitor) {
+        athdv_win_string(source, 32, &d->source);
+        if (d->source.status == CATALYST_STATUS_CODE_SUCCESS)
+            athdv_reference_add_text(d, "windows-display-name", d->source.value);
         athdv_win_monitor_metadata(identity, d);
         if (d->descriptor.status == CATALYST_STATUS_CODE_ERROR_NOT_FOUND)
             athdv_win_string(monitor->DeviceString, sizeof(monitor->DeviceString) / sizeof(WCHAR), &d->descriptor);
@@ -176,12 +237,15 @@ static catalyst::STATUS_CODE athdv_win_display_entry(ATHDVLIB_DEVICES* snapshot,
 }
 
 static BOOL CALLBACK athdv_win_monitor(HMONITOR handle, HDC, LPRECT, LPARAM context) {
-    ATHDVLIB_WIN_DISPLAYS* scan = (ATHDVLIB_WIN_DISPLAYS*) context;
+    ATHDVLIB_WIN_SCAN* scan = (ATHDVLIB_WIN_SCAN*) context;
+    if (scan->handle && handle != scan->handle) return TRUE;
     MONITORINFOEXW info;
     catmm_fill(&info, 0, sizeof(info)); info.cbSize = sizeof(info);
     if (!GetMonitorInfoW(handle, (LPMONITORINFO) &info)) {
         scan->status = athdv_win_error(GetLastError()); return FALSE;
     }
+    if (scan->name && !scan->interface_path && CompareStringOrdinal(info.szDevice, -1, scan->name, -1, TRUE) != CSTR_EQUAL)
+        return TRUE;
     bool found = false;
     for (DWORD index = 0; ; ++index) {
         DISPLAY_DEVICEW monitor;
@@ -189,36 +253,66 @@ static BOOL CALLBACK athdv_win_monitor(HMONITOR handle, HDC, LPRECT, LPARAM cont
         if (!EnumDisplayDevicesW(info.szDevice, index, &monitor, EDD_GET_DEVICE_INTERFACE_NAME)) break;
         if (!(monitor.StateFlags & DISPLAY_DEVICE_ACTIVE) || !monitor.DeviceID[0]) continue;
         found = true;
-        scan->status = athdv_win_display_entry(scan->snapshot, handle, monitor.DeviceID,
+        scan->status = athdv_win_display_entry(scan, handle, info.szDevice, monitor.DeviceID,
             sizeof(monitor.DeviceID) / sizeof(WCHAR), &monitor);
         if (scan->status != CATALYST_STATUS_CODE_SUCCESS) return FALSE;
     }
-    /* Virtual displays may have no monitor interface or EDID. Preserve source identity. */
-    if (!found) scan->status = athdv_win_display_entry(scan->snapshot, handle, info.szDevice,
+    if (!found) scan->status = athdv_win_display_entry(scan, handle, info.szDevice, info.szDevice,
         sizeof(info.szDevice) / sizeof(WCHAR), 0);
     return scan->status == CATALYST_STATUS_CODE_SUCCESS ? TRUE : FALSE;
 }
 
-static catalyst::STATUS_CODE athdv_win_displays(ATHDVLIB_DEVICES* snapshot) {
-    ATHDVLIB_WIN_DISPLAYS scan = { snapshot, CATALYST_STATUS_CODE_SUCCESS };
-    if (!EnumDisplayMonitors(0, 0, athdv_win_monitor, (LPARAM) &scan) && scan.status == CATALYST_STATUS_CODE_SUCCESS)
+static catalyst::STATUS_CODE athdv_win_displays(ATHDVLIB_WIN_SCAN* scan) {
+    if (!EnumDisplayMonitors(0, 0, athdv_win_monitor, (LPARAM) scan) && scan->status == CATALYST_STATUS_CODE_SUCCESS)
         return CATALYST_STATUS_CODE_ERROR_IO_ERROR;
-    return scan.status;
+    return scan->status;
 }
 
-CATALYST_RESULT athdv_devices_enumerate(ATHDVLIB_DEVICES** devices) {
-    *devices = 0;
-    CATMMLIB_POINTERW memory = 0;
-    catalyst::RESULT r = catmm_alloc(&memory, sizeof(ATHDVLIB_DEVICES));
-    if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return catalyst::RESULT(r.status, 0x01, 0x01, r.detail);
-    ATHDVLIB_DEVICES* snapshot = (ATHDVLIB_DEVICES*) memory;
-    catalyst::STATUS_CODE status = athdv_win_scan_hid(snapshot);
-    if (status == CATALYST_STATUS_CODE_SUCCESS) status = athdv_win_displays(snapshot);
-    if (status != CATALYST_STATUS_CODE_SUCCESS) {
-        r = athdv_devices_free(snapshot);
-        if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return catalyst::RESULT(r.status, 0x01, 0x02, r.detail);
-        return catalyst::RESULT(status, 0x01, 0x03, 0);
+catalyst::STATUS_CODE athdv_native_discover(ATHDVLIB_DEVICES* devices) {
+    catalyst::STATUS_CODE status = athdv_win_scan_hid(devices);
+    if (status != CATALYST_STATUS_CODE_SUCCESS) return status;
+    ATHDVLIB_WIN_SCAN scan = { devices, 0, 0, 0, false, false, CATALYST_STATUS_CODE_SUCCESS };
+    return athdv_win_displays(&scan);
+}
+
+catalyst::STATUS_CODE athdv_native_resolve(const ATHDVLIB_REFERENCE* ref, ATHDVLIB_DEVICE* d) {
+    if (athdv_scheme(ref->scheme, "windows-hid")) {
+        WCHAR path[1024];
+        catalyst::STATUS_CODE status = athdv_win_reference_text(ref, path, 1024);
+        return status == CATALYST_STATUS_CODE_SUCCESS ? athdv_win_resolve_hid(path, d) : status;
     }
-    *devices = snapshot;
-    return catalyst::RESULT(CATALYST_STATUS_CODE_SUCCESS, 0x01, 0x06, 0);
+    if (athdv_scheme(ref->scheme, "windows-raw-input")) {
+        catalyst::NUINT value;
+        if (ref->size != sizeof(value) || !ref->data) return CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT;
+        catmm_copy(&value, ref->data, sizeof(value));
+        if (!value) return CATALYST_STATUS_CODE_ERROR_NOT_FOUND;
+        WCHAR path[1024]; catmm_fill(path, 0, sizeof(path));
+        UINT size = sizeof(path) / sizeof(WCHAR);
+        UINT got = GetRawInputDeviceInfoW((HANDLE) value, RIDI_DEVICENAME, path, &size);
+        if (got == (UINT) -1) return athdv_win_error(GetLastError());
+        if (!got || got >= sizeof(path) / sizeof(WCHAR)) return CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT;
+        catalyst::STATUS_CODE status = athdv_win_resolve_hid(path, d);
+        if (status == CATALYST_STATUS_CODE_SUCCESS) {
+            d->raw_input = value;
+            athdv_reference_add(d, "windows-raw-input", &d->raw_input, sizeof(d->raw_input));
+        }
+        return status;
+    }
+    ATHDVLIB_WIN_SCAN scan = { 0, d, 0, 0, false, false, CATALYST_STATUS_CODE_SUCCESS };
+    WCHAR name[1024];
+    if (athdv_scheme(ref->scheme, "windows-hmonitor")) {
+        catalyst::NUINT value;
+        if (ref->size != sizeof(value) || !ref->data) return CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT;
+        catmm_copy(&value, ref->data, sizeof(value));
+        if (!value) return CATALYST_STATUS_CODE_ERROR_NOT_FOUND;
+        scan.handle = (HMONITOR) value;
+        athdv_win_monitor(scan.handle, 0, 0, (LPARAM) &scan);
+    } else if (athdv_scheme(ref->scheme, "windows-monitor") || athdv_scheme(ref->scheme, "windows-display-name")) {
+        catalyst::STATUS_CODE status = athdv_win_reference_text(ref, name, 1024);
+        if (status != CATALYST_STATUS_CODE_SUCCESS) return status;
+        scan.name = name; scan.interface_path = athdv_scheme(ref->scheme, "windows-monitor") != CATALYST_FALSE;
+        scan.status = athdv_win_displays(&scan);
+    } else return CATALYST_STATUS_CODE_ERROR_NOT_IMPLEMENTED;
+    if (scan.status != CATALYST_STATUS_CODE_SUCCESS) return scan.status;
+    return scan.matched ? CATALYST_STATUS_CODE_SUCCESS : CATALYST_STATUS_CODE_ERROR_NOT_FOUND;
 }

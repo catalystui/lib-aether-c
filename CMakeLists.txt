@@ -96,15 +96,13 @@ elseif(TARGET_PLATFORM_DARWIN)
 else()
     set(MODULE_SOURCE "src/athdvlib.cpp")
 endif()
-if(TARGET_PLATFORM_WIN32 OR TARGET_PLATFORM_DARWIN)
-    list(APPEND MODULE_SOURCE src/athdvlib.native.cpp)
-endif()
+list(APPEND MODULE_SOURCE src/athdvlib.native.cpp)
 add_library(athdvlib_shared SHARED)
 add_library(athdvlib_static STATIC)
 configure_target(
     NAME athdv
     TARGETS athdvlib_shared athdvlib_static
-    SOURCES ${MODULE_SOURCE} src/athdvlib.lookup.cpp
+    SOURCES ${MODULE_SOURCE}
 )
 target_compile_definitions(athdvlib_shared PRIVATE ATHDVLIB_EXPORTS INTERFACE ATHDVLIB_USE_DLL)
 foreach(KIND shared static)
@@ -112,9 +110,7 @@ foreach(KIND shared static)
     target_include_directories(${TARGET_NAME} PUBLIC "${PROJECT_SOURCE_DIR}/include")
     target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_link_libraries(${TARGET_NAME} PUBLIC Catalyst::catalyst)
-    if(TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_WIN32 OR TARGET_PLATFORM_DARWIN)
-        target_link_libraries(${TARGET_NAME} PRIVATE Catalyst::catmm_${KIND} Catalyst::catte_${KIND})
-    endif()
+    target_link_libraries(${TARGET_NAME} PRIVATE Catalyst::catmm_${KIND} Catalyst::catte_${KIND})
     if(TARGET_PLATFORM_WIN32)
         target_link_libraries(${TARGET_NAME} PRIVATE hid setupapi user32 advapi32)
     elseif(TARGET_PLATFORM_DARWIN)

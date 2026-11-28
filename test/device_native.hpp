@@ -13,8 +13,8 @@
 
 
 #if TARGET_PLATFORM_DARWIN
-/* Discovery reference is deliberately narrower than a Catalyst snapshot:
- * it counts native HID devices but does not copy or validate metadata. */
+/* Discovery reference is deliberately narrower than Catalyst discovery:
+ * it counts native HID devices but does not copy references or include displays. */
 static inline void benchmark_native_discovery() {
     unsigned long calls = 1;
     double elapsed = 0;
@@ -36,7 +36,7 @@ static inline void benchmark_native_discovery() {
         calls *= 2;
     }
     if (elapsed >= 0.001 && elapsed * CLOCKS_PER_SEC >= 20)
-        std::printf("  Direct IOKit discovery/count only: %.1f ns/call; %.0f calls/s (not equivalent to full snapshot; no overhead ratio)\n",
+        std::printf("  Direct IOKit discovery/count only: %.1f ns/call; %.0f calls/s (not equivalent to full discovery; no overhead ratio)\n",
             elapsed * 1e9 / calls, calls / elapsed);
 }
 #endif

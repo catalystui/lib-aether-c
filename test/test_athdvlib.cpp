@@ -6,179 +6,175 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#elif TARGET_PLATFORM_LINUX
+#include <dirent.h>
 #endif
 #undef TRUE
 #undef FALSE
 
-typedef CATALYST_RESULT (*TextQuery)(const ATHDVLIB_DEVICE*, CATALYST_UTF8*);
-typedef catalyst::RESULT (*TextQueryCpp)(const ATHDVLIB_DEVICE*, catalyst::UTF8*);
-struct TextCase { const char* name; catalyst::BYTE context; TextQuery c; TextQueryCpp cpp; };
-static const TextCase textCases[] = {
-    {"serial", 0x09, athdv_device_get_serial, catalyst::device::device_get_serial},
-    {"manufacturer", 0x0A, athdv_device_get_manufacturer, catalyst::device::device_get_manufacturer},
-    {"product", 0x0B, athdv_device_get_product, catalyst::device::device_get_product},
-    {"descriptor", 0x0C, athdv_device_get_descriptor, catalyst::device::device_get_descriptor},
-    {"revision", 0x0D, athdv_device_get_revision, catalyst::device::device_get_revision}
-};
+static bool same_reference(const ATHDVLIB_REFERENCE& a, const ATHDVLIB_REFERENCE& b) {
+    return a.scheme && b.scheme && a.data && b.data && a.size && a.size == b.size &&
+        std::strcmp((const char*) a.scheme, (const char*) b.scheme) == 0 &&
+        std::memcmp(a.data, b.data, a.size) == 0;
+}
+
+static void check_device(TestReport& report, const ATHDVLIB_DEVICE* d) {
+    ATHDVLIB_IDENTIFIER id, other;
+    athdv_device_get_identifier(d, &id);
+    catalyst::device::device_get_identifier(d, &other);
+    report.check(same_identifier(id, other), "instance identifier / C++ parity");
+    ATHDVLIB_METADATA m, n;
+    athdv_device_get_metadata(d, &m); catalyst::device::device_get_metadata(d, &n);
+    const ATHDVLIB_TEXT* fields[] = {&m.serial, &m.manufacturer, &m.product, &m.descriptor, &m.revision};
+    const ATHDVLIB_TEXT* cpp[] = {&n.serial, &n.manufacturer, &n.product, &n.descriptor, &n.revision};
+    for (catalyst::BYTE k = 0; k < 5; ++k) {
+        report.check(fields[k]->status == cpp[k]->status && fields[k]->value == cpp[k]->value, "metadata parity");
+        report.check(fields[k]->status == catalyst::STATUS_CODE_SUCCESS ?
+            fields[k]->value && *fields[k]->value : !fields[k]->value, "metadata availability");
+    }
+    report.check(m.hwid_status == n.hwid_status && m.hwid_count == n.hwid_count, "HWID count parity");
+    report.check(m.hwid_status == catalyst::STATUS_CODE_SUCCESS || !m.hwid_count, "HWID failure extent");
+    for (catalyst::NUINT k = 0; k < m.hwid_count; ++k) {
+        ATHDVLIB_IDENTIFIER a, b;
+        athdv_device_get_hwid(d, k, &a); catalyst::device::device_get_hwid(d, k, &b);
+        report.check(same_identifier(a, b), "HWID parity");
+    }
+    const ATHDVLIB_CAPABILITY *caps = 0, *cppCaps = 0;
+    catalyst::NUINT count = 0, cppCount = 0;
+    athdv_device_get_capabilities(d, &caps, &count);
+    catalyst::device::device_get_capabilities(d, &cppCaps, &cppCount);
+    report.check(caps && count >= 2 && caps == cppCaps && count == cppCount, "capability collection parity");
+    for (catalyst::NUINT k = 0; k < count; ++k) {
+        ATHDVLIB_CAPABILITY a, b;
+        catalyst::RESULT r = athdv_device_get_capability(d, caps[k].scheme, &a);
+        catalyst::RESULT c = catalyst::device::device_get_capability(d, caps[k].scheme, &b);
+        report.check(same_result(r, c) && r.context == 0x06 && r.operation != 0 && r.detail == 0 &&
+            r.status == caps[k].status && a.scheme == caps[k].scheme && a.status == b.status &&
+            a.data == b.data && a.size == b.size && a.data == caps[k].data && a.size == caps[k].size,
+            "named capability / C++ parity");
+        report.check(a.status == catalyst::STATUS_CODE_SUCCESS ?
+            ((a.size != 0) == (a.data != 0)) : (!a.data && !a.size), "capability extent");
+        if (report.verbose) std::printf("      %s: status %02X, %lu bytes\n", (const char*) a.scheme, (unsigned) a.status, (unsigned long) a.size);
+    }
+    ATHDVLIB_CAPABILITY missing;
+    catalyst::RESULT r = athdv_device_get_capability(d, (CATALYST_ASCII) "test-unknown", &missing);
+    report.check(r.status == catalyst::STATUS_CODE_ERROR_NOT_FOUND && r.context == 0x06 && !missing.scheme && !missing.data && !missing.size, "missing capability");
+    ATHDVLIB_REFERENCE absent;
+    r = athdv_device_get_reference(d, (CATALYST_ASCII) "test-unknown", &absent);
+    report.check(r.status == catalyst::STATUS_CODE_ERROR_NOT_FOUND && r.context == 0x05 && !absent.scheme && !absent.data && !absent.size, "missing reference");
+}
+
+static void check_direct(TestReport& report, const ATHDVLIB_REFERENCE& ref, bool exact) {
+    ATHDVLIB_DEVICE* d = 0;
+    catalyst::RESULT r = catalyst::device::device_resolve(&ref, &d);
+    if (r.status == catalyst::STATUS_CODE_ERROR_INVALID_STATE) report.skip("ambiguous native reference");
+    else if (report.result("direct native reference", r, 0x03)) {
+        ATHDVLIB_REFERENCE alias;
+        report.check(athdv_device_get_reference(d, ref.scheme, &alias).status == catalyst::STATUS_CODE_SUCCESS &&
+            (!exact || same_reference(ref, alias)), "direct native reference round trip");
+        check_device(report, d);
+        report.result("free direct device", athdv_device_free(d), 0x04);
+    } else report.check(!d, "direct resolve failure ownership");
+}
 
 int main(int argc, char** argv) {
-    bool verbose = take_verbose(&argc, &argv);
-    if (argc != 1) { std::printf("Usage: test_athdvlib [--verbose]\n"); return 1; }
+    TestReport report(take_verbose(&argc, &argv));
+    if (argc != 1) return 1;
     std::printf("ATHDVLIB Tests\nTarget: %s/%s/%s\n", TARGET_VENDOR, TARGET_SYSTEM, TARGET_ARCHITECTURE);
-    TestReport report(verbose);
-    ATHDVLIB_DEVICES* snapshot = test_snapshot(&report);
-    if (!snapshot) return report.finish();
-    catalyst::NUINT count = athdv_devices_get_count(snapshot);
-    report.check(count == catalyst::device::devices_get_count(snapshot), "C/C++ snapshot count");
+    // Import a reference independently of Aether discovery.
+#if TARGET_PLATFORM_DARWIN || TARGET_PLATFORM_WIN32
+#if TARGET_PLATFORM_DARWIN
+    CATALYST_UINT native = (CATALYST_UINT) CGMainDisplayID();
+    const char* scheme = "darwin-display";
+#else
+    POINT point = {0, 0};
+    CATALYST_NUINT native = (CATALYST_NUINT) MonitorFromPoint(point, MONITOR_DEFAULTTOPRIMARY);
+    const char* scheme = "windows-hmonitor";
+#endif
+    if (native) {
+        ATHDVLIB_REFERENCE ref = {(CATALYST_ASCII) scheme, &native, sizeof(native)};
+        check_direct(report, ref, true);
+#if TARGET_PLATFORM_WIN32
+        MONITORINFOEXW info; std::memset(&info, 0, sizeof(info)); info.cbSize = sizeof(info);
+        if (GetMonitorInfoW((HMONITOR) native, (LPMONITORINFO) &info)) {
+            char name[128];
+            int length = WideCharToMultiByte(CP_UTF8, 0, info.szDevice, -1, name, sizeof(name), 0, 0);
+            if (length > 0) {
+                ATHDVLIB_REFERENCE source = {(CATALYST_ASCII) "windows-display-name", name, (CATALYST_NUINT) length};
+                check_direct(report, source, true);
+            } else report.check(false, "native display name conversion");
+        } else report.check(false, "native display name acquisition");
+#endif
+    } else report.skip("no native primary display");
+    ATHDVLIB_REFERENCE malformed = {(CATALYST_ASCII) scheme, &native, 1};
+#elif TARGET_PLATFORM_LINUX
+    DIR* dir = opendir("/sys/class/input");
+    bool direct = false;
+    if (dir) {
+        struct dirent* entry;
+        while ((entry = readdir(dir)) != 0) {
+            if (std::strncmp(entry->d_name, "event", 5) != 0) continue;
+            char path[512] = "/sys/class/input/";
+            if (std::strlen(entry->d_name) >= sizeof(path) - std::strlen(path)) continue;
+            std::strcat(path, entry->d_name);
+            ATHDVLIB_REFERENCE ref = {(CATALYST_ASCII) "linux-sysfs", path, (CATALYST_NUINT) (std::strlen(path) + 1)};
+            check_direct(report, ref, false);
+            direct = true; break;
+        }
+        closedir(dir);
+    }
+    if (!direct) report.skip("no independent evdev endpoint");
+    const char invalidText[] = "unterminated";
+    ATHDVLIB_REFERENCE malformed = {(CATALYST_ASCII) "linux-sysfs", invalidText, sizeof(invalidText) - 1};
+#else
+    ATHDVLIB_REFERENCE malformed = {(CATALYST_ASCII) "test-unknown", 0, 0};
+#endif
+    ATHDVLIB_DEVICE* failed = 0;
+#if TARGET_PLATFORM_DARWIN || TARGET_PLATFORM_WIN32 || TARGET_PLATFORM_LINUX
+    catalyst::RESULT bad = athdv_device_resolve(&malformed, &failed);
+    report.check(bad.status == catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT && bad.context == 0x03 && !failed, "malformed native reference");
+#endif
+    ATHDVLIB_REFERENCE unknown = {(CATALYST_ASCII) "test-unknown", 0, 0};
+    catalyst::RESULT invalid = athdv_device_resolve(&unknown, &failed);
+    report.check(invalid.status == catalyst::STATUS_CODE_ERROR_NOT_IMPLEMENTED && invalid.context == 0x03 && !failed, "unknown reference scheme");
+    ATHDVLIB_DEVICES* list = test_snapshot(&report);
+    if (!list) return report.finish();
+    catalyst::NUINT count = athdv_devices_get_count(list);
+    report.check(count == catalyst::device::devices_get_count(list), "discovery count parity");
     std::printf("Devices: %lu\n", (unsigned long) count);
+    ATHDVLIB_DEVICE* retained = 0;
     if (!count) report.skip("no devices discovered");
     for (catalyst::NUINT j = 0; j < count; ++j) {
-        const ATHDVLIB_DEVICE* d = athdv_devices_get(snapshot, j);
-        print_device(j, d);
-        TestReport before = report;
-        report.check(d && d == catalyst::device::devices_get(snapshot, j), "borrowed device / C++ parity");
-        if (!d) { report.summary(before); continue; }
-        ATHDVLIB_DEVICE_TYPE type = athdv_device_get_type(d);
-        report.check(type <= ATHDVLIB_DEVICE_LOGICAL && type == catalyst::device::device_get_type(d), "device type");
-        ATHDVLIB_IDENTIFIER id = {0, 0}, other = {0, 0};
-        catalyst::RESULT r = athdv_device_get_identifier(d, &id), c = catalyst::device::device_get_identifier(d, &other);
-        if (report.result("instance identifier", r, 0x06))
-            report.check(same_identifier(id, other) && same_result(r, c), "identifier C/C++ parity");
-        else report.check(!id.scheme && !id.value, "identifier failure outputs");
-        if (valid_identifier(id)) {
-            const char* scheme = (const char*) id.scheme;
+        ATHDVLIB_REFERENCE a, b;
+        athdv_devices_get(list, j, &a); catalyst::device::devices_get(list, j, &b);
+        report.check(same_reference(a, b), "discovered native reference parity");
+        const char* scheme = (const char*) a.scheme;
 #if TARGET_PLATFORM_WIN32
-            report.check(!std::strcmp(scheme, "windows-hid") ||
-                !std::strcmp(scheme, "windows-monitor") ||
-                !std::strcmp(scheme, "windows-display-source"), "interaction endpoint scheme");
+        report.check(!std::strcmp(scheme, "windows-hid") || !std::strcmp(scheme, "windows-monitor") ||
+            !std::strcmp(scheme, "windows-display-name"), "interaction endpoint scope");
 #elif TARGET_PLATFORM_DARWIN
-            report.check(!std::strcmp(scheme, "darwin-hid") ||
-                !std::strcmp(scheme, "darwin-display"), "interaction endpoint scheme");
+        report.check(!std::strcmp(scheme, "darwin-hid") || !std::strcmp(scheme, "darwin-display"), "interaction endpoint scope");
 #elif TARGET_PLATFORM_LINUX
-            const char* path = (const char*) id.value;
-            const char* name = std::strrchr(path, '/');
-            report.check(!std::strcmp(scheme, "linux-sysfs") && name &&
-                (athdv_device_is_display(d) || !std::strncmp(name + 1, "event", 5)), "interaction endpoint path");
+        report.check(!std::strcmp(scheme, "linux-sysfs"), "interaction endpoint scope");
 #endif
-        }
-        catalyst::NUINT ids = 0, cppIds = 0;
-        r = athdv_device_get_hwid_count(d, &ids); c = catalyst::device::device_get_hwid_count(d, &cppIds);
-        if (report.result("HWID count", r, 0x07)) {
-            report.check(ids == cppIds && same_result(r, c), "HWID count parity");
-            for (catalyst::NUINT k = 0; k < ids; ++k) {
-                ATHDVLIB_IDENTIFIER hw = {0, 0}, cppHw = {0, 0};
-                r = athdv_device_get_hwid(d, k, &hw); c = catalyst::device::device_get_hwid(d, k, &cppHw);
-                if (report.result("HWID", r, 0x08)) {
-                    report.check(same_identifier(hw, cppHw) && same_result(r, c), "HWID parity");
-                    if (valid_identifier(hw)) std::printf("      [%s] %s\n", (const char*) hw.scheme, (const char*) hw.value);
-                } else report.check(!hw.scheme && !hw.value, "HWID failure outputs");
-            }
-        } else report.check(ids == 0, "HWID count failure output");
-        for (catalyst::BYTE k = 0; k < sizeof(textCases) / sizeof(textCases[0]); ++k) {
-            const TextCase& field = textCases[k];
-            catalyst::UTF8 value = 0, cpp = 0;
-            r = field.c(d, &value); c = field.cpp(d, &cpp);
-            report.check(same_result(r, c), "metadata result parity");
-            if (report.result(field.name, r, field.context))
-                report.check(value && *value && value == cpp, "borrowed metadata");
-            else report.check(!value && !cpp, "metadata failure outputs");
-        }
-        catalyst::BOOL supported = catalyst::FALSE, cppSupported = catalyst::FALSE;
-        r = athdv_device_has_input(d, &supported); c = catalyst::device::device_has_input(d, &cppSupported);
-        if (report.result("input capability", r, 0x0E))
-            report.check(same_result(r, c) && supported == cppSupported, "input capability parity");
-        else report.check(!supported, "input failure output");
-        supported = cppSupported = catalyst::FALSE;
-        r = athdv_device_has_output(d, &supported); c = catalyst::device::device_has_output(d, &cppSupported);
-        if (report.result("output capability", r, 0x0F))
-            report.check(same_result(r, c) && supported == cppSupported, "output capability parity");
-        else report.check(!supported, "output failure output");
-        // Instance lookup must identify this exact borrowed record.
-        ATHDVLIB_IDENTIFIER lookupId = {0, 0};
-        if (athdv_device_get_identifier(d, &lookupId).status == catalyst::STATUS_CODE_SUCCESS) {
-            const ATHDVLIB_DEVICE* match = 0;
-            catalyst::RESULT found = athdv_devices_find_identifier(snapshot, &lookupId, &match);
-            const ATHDVLIB_DEVICE* cppMatch = 0;
-            catalyst::RESULT cppFound = catalyst::device::devices_find_identifier(snapshot, &lookupId, &cppMatch);
-            report.check(same_result(found, cppFound) && match == cppMatch, "identifier lookup parity");
-            if (report.result("instance lookup", found, 0x12)) report.check(match == d, "instance lookup identity");
-        }
-        catalyst::BOOL display = athdv_device_is_display(d);
-        report.check(display == catalyst::device::device_is_display(d), "display classification parity");
-        if (display) {
-            std::printf("  Display endpoint\n");
-            const CATALYST_BYTE* bytes = 0, *cppBytes = 0;
-            catalyst::NUINT size = 0, cppSize = 0;
-            catalyst::RESULT er = athdv_display_get_edid(d, &bytes, &size);
-            catalyst::RESULT ec = catalyst::device::display_get_edid(d, &cppBytes, &cppSize);
-            report.check(same_result(er, ec) && bytes == cppBytes && size == cppSize, "EDID parity");
-            if (er.status == catalyst::STATUS_CODE_ERROR_INVALID_STATE) report.skip("ambiguous EDID association");
-            else if (report.result("EDID acquisition", er, 0x10)) {
-                report.check(bytes && size, "borrowed EDID extent");
-                std::printf("  EDID: %lu bytes\n", (unsigned long) size);
-            }
-            if (er.status != catalyst::STATUS_CODE_SUCCESS) report.check(!bytes && !size, "EDID failure outputs");
-            catalyst::NUINT handle = 0, cppHandle = 0;
-            catalyst::RESULT hr = athdv_display_get_native_handle(d, &handle);
-            catalyst::RESULT hc = catalyst::device::display_get_native_handle(d, &cppHandle);
-            report.check(same_result(hr, hc) && handle == cppHandle, "native handle parity");
-            if (report.result("native display handle", hr, 0x11)) {
-                const ATHDVLIB_DEVICE* match = 0;
-                catalyst::RESULT found = athdv_devices_find_native_display(snapshot, handle, &match);
-                const ATHDVLIB_DEVICE* cppMatch = 0;
-                catalyst::RESULT cppFound = catalyst::device::devices_find_native_display(snapshot, handle, &cppMatch);
-                report.check(same_result(found, cppFound) && match == cppMatch, "native display lookup parity");
-                if (found.status == catalyst::STATUS_CODE_ERROR_INVALID_STATE) {
-                    report.check(!match, "ambiguous native handle failure output");
-                    report.skip("native display handle identifies multiple endpoints");
-                } else if (report.result("native display lookup", found, 0x13))
-                    report.check(match == d, "native display lookup identity");
-                std::printf("  Native display handle: %p\n", (void*) handle);
-            } else report.check(!handle, "native handle failure output");
-        }
-        report.summary(before);
+        ATHDVLIB_DEVICE* d = 0;
+        catalyst::RESULT r = athdv_device_resolve(&a, &d);
+        if (r.status == catalyst::STATUS_CODE_ERROR_INVALID_STATE) { report.skip("ambiguous native reference"); continue; }
+        if (!report.result("resolve discovered reference", r, 0x03)) { report.check(!d, "resolve failure ownership"); continue; }
+        print_device(j, d);
+        check_device(report, d);
+        ATHDVLIB_REFERENCE own, cpp;
+        catalyst::RESULT ar = athdv_device_get_reference(d, a.scheme, &own);
+        catalyst::RESULT cr = catalyst::device::device_get_reference(d, a.scheme, &cpp);
+        report.check(same_result(ar, cr) && ar.status == catalyst::STATUS_CODE_SUCCESS &&
+            same_reference(own, cpp) && same_reference(a, own), "native reference round trip");
+        if (!retained) retained = d;
+        else report.result("free device", athdv_device_free(d), 0x04);
     }
-    // Obtain an identity from the native system, independently of Catalyst.
-#if TARGET_PLATFORM_WIN32 || TARGET_PLATFORM_DARWIN
-    catalyst::NUINT nativePrimary = 0;
-#if TARGET_PLATFORM_DARWIN
-    nativePrimary = (catalyst::NUINT) CGMainDisplayID();
-#elif TARGET_PLATFORM_WIN32
-    POINT origin = { 0, 0 };
-    nativePrimary = (catalyst::NUINT) MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
-#endif
-    if (nativePrimary) {
-        const ATHDVLIB_DEVICE* primary = 0;
-        catalyst::RESULT pr = athdv_devices_find_native_display(snapshot, nativePrimary, &primary);
-        if (pr.status == catalyst::STATUS_CODE_ERROR_INVALID_STATE) {
-            report.check(!primary && pr.context == 0x13 && pr.operation == 0x02 && !pr.detail, "ambiguous native primary result");
-            report.skip("native primary display maps to several endpoints");
-        } else {
-            report.check(pr.status == catalyst::STATUS_CODE_SUCCESS && pr.context == 0x13 &&
-                pr.operation == 0x04 && !pr.detail && primary && athdv_device_is_display(primary), "independent native primary display lookup");
-            if (primary) {
-                catalyst::NUINT roundTrip = 0;
-                catalyst::RESULT hr = athdv_display_get_native_handle(primary, &roundTrip);
-                report.check(hr.status == catalyst::STATUS_CODE_SUCCESS && roundTrip == nativePrimary, "native primary handle identity");
-                std::printf("Native primary display resolved successfully.\n");
-            }
-        }
-    } else report.skip("no native primary display");
-#else
-    const ATHDVLIB_DEVICE* unsupported = 0;
-    catalyst::RESULT nr = athdv_devices_find_native_display(snapshot, 0, &unsupported);
-    report.check(nr.status == catalyst::STATUS_CODE_ERROR_NOT_IMPLEMENTED && nr.context == 0x13 &&
-        nr.operation == 0x05 && !nr.detail && !unsupported, "unsupported numeric native display lookup");
-#endif
-    ATHDVLIB_IDENTIFIER absent = { (CATALYST_ASCII) "test-absent-scheme", (CATALYST_UTF8) "absent" };
-    const ATHDVLIB_DEVICE* missing = 0;
-    catalyst::RESULT notFound = athdv_devices_find_identifier(snapshot, &absent, &missing);
-    report.check(notFound.status == catalyst::STATUS_CODE_ERROR_NOT_FOUND && notFound.context == 0x12 &&
-        notFound.operation == 0x03 && !notFound.detail && !missing, "missing instance lookup");
-    report.result("free snapshot", catalyst::device::devices_free(snapshot), 0x02);
-    snapshot = 0;
-    catalyst::RESULT r = catalyst::device::devices_enumerate(&snapshot);
-    if (report.result("C++ re-enumeration", r, 0x01)) report.result("C free", athdv_devices_free(snapshot), 0x02);
-    else report.check(snapshot == 0, "re-enumeration failure output");
+    report.result("free discovery", athdv_devices_free(list), 0x02);
+    if (retained) {
+        check_device(report, retained);
+        report.result("free independently retained device", catalyst::device::device_free(retained), 0x04);
+    }
     return report.finish();
 }
