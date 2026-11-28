@@ -66,49 +66,37 @@ static void athdv_win_hid(HANDLE handle, ATHDVLIB_DEVICE* d) {
     catmm_fill(value, 0, sizeof(value));
     if (HidD_GetSerialNumberString(handle, value, sizeof(value))) athdv_win_string(value, 256, &d->serial);
 }
-static catalyst::STATUS_CODE athdv_win_scan(ATHDVLIB_DEVICES* snapshot, CATALYST_BOOL hid) {
+static catalyst::STATUS_CODE athdv_win_scan_hid(ATHDVLIB_DEVICES* snapshot) {
     GUID guid;
     HidD_GetHidGuid(&guid);
-    HDEVINFO list = SetupDiGetClassDevsW(hid ? &guid : 0, 0, 0, DIGCF_PRESENT |
-        (hid ? DIGCF_DEVICEINTERFACE : DIGCF_ALLCLASSES));
+    HDEVINFO list = SetupDiGetClassDevsW(&guid, 0, 0, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
     if (list == INVALID_HANDLE_VALUE) return athdv_win_error(GetLastError());
     catalyst::STATUS_CODE status = CATALYST_STATUS_CODE_SUCCESS;
     for (DWORD index = 0; ; ++index) {
         SP_DEVINFO_DATA info; catmm_fill(&info, 0, sizeof(info)); info.cbSize = sizeof(info);
-        WCHAR instance[1024];
         /* Aligned native variable-size detail buffer, no unbounded stack cast. */
         union { SP_DEVICE_INTERFACE_DETAIL_DATA_W detail; CATALYST_BYTE bytes[8192]; } storage;
-        const WCHAR* identity = instance; catalyst::NUINT units = 1024;
-        if (hid) {
-            SP_DEVICE_INTERFACE_DATA iface; catmm_fill(&iface, 0, sizeof(iface)); iface.cbSize = sizeof(iface);
-            if (!SetupDiEnumDeviceInterfaces(list, 0, &guid, index, &iface)) {
-                DWORD e = GetLastError(); if (e != ERROR_NO_MORE_ITEMS) status = athdv_win_error(e); break;
-            }
-            catmm_fill(&storage, 0, sizeof(storage)); storage.detail.cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
-            if (!SetupDiGetDeviceInterfaceDetailW(list, &iface, &storage.detail, sizeof(storage), 0, &info)) {
-                status = athdv_win_error(GetLastError()); break;
-            }
-            identity = storage.detail.DevicePath;
-            units = (sizeof(storage) - ((const CATALYST_BYTE*) identity - storage.bytes)) / sizeof(WCHAR);
-        } else {
-            if (!SetupDiEnumDeviceInfo(list, index, &info)) {
-                DWORD e = GetLastError(); if (e != ERROR_NO_MORE_ITEMS) status = athdv_win_error(e); break;
-            }
-            if (!SetupDiGetDeviceInstanceIdW(list, &info, instance, 1024, 0)) { status = athdv_win_error(GetLastError()); break; }
+        SP_DEVICE_INTERFACE_DATA iface; catmm_fill(&iface, 0, sizeof(iface)); iface.cbSize = sizeof(iface);
+        if (!SetupDiEnumDeviceInterfaces(list, 0, &guid, index, &iface)) {
+            DWORD e = GetLastError(); if (e != ERROR_NO_MORE_ITEMS) status = athdv_win_error(e); break;
         }
+        catmm_fill(&storage, 0, sizeof(storage)); storage.detail.cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+        if (!SetupDiGetDeviceInterfaceDetailW(list, &iface, &storage.detail, sizeof(storage), 0, &info)) {
+            status = athdv_win_error(GetLastError()); break;
+        }
+        const WCHAR* identity = storage.detail.DevicePath;
+        catalyst::NUINT units = (sizeof(storage) - ((const CATALYST_BYTE*) identity - storage.bytes)) / sizeof(WCHAR);
         ATHDVLIB_DEVICE* d;
         catalyst::RESULT r = athdv_native_add(snapshot, &d);
         if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) { status = r.status; break; }
-        d->scheme = (CATALYST_ASCII) (hid ? "windows-hid" : "windows-pnp");
-        d->type = hid ? ATHDVLIB_DEVICE_LOGICAL : ATHDVLIB_DEVICE_UNKNOWN;
+        d->scheme = (CATALYST_ASCII) "windows-hid";
+        d->type = ATHDVLIB_DEVICE_LOGICAL;
         athdv_win_string(identity, units, &d->identifier);
         if (d->identifier.status != CATALYST_STATUS_CODE_SUCCESS) { status = d->identifier.status; break; }
         athdv_win_metadata(list, &info, d);
-        if (hid) {
-            HANDLE handle = CreateFileW(identity, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
-            if (handle == INVALID_HANDLE_VALUE) d->capability_status = athdv_win_error(GetLastError());
-            else { athdv_win_hid(handle, d); if (!CloseHandle(handle)) { status = athdv_win_error(GetLastError()); break; } }
-        }
+        HANDLE handle = CreateFileW(identity, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
+        if (handle == INVALID_HANDLE_VALUE) d->capability_status = athdv_win_error(GetLastError());
+        else { athdv_win_hid(handle, d); if (!CloseHandle(handle)) { status = athdv_win_error(GetLastError()); break; } }
     }
     if (!SetupDiDestroyDeviceInfoList(list) && status == CATALYST_STATUS_CODE_SUCCESS) status = athdv_win_error(GetLastError());
     return status;
@@ -224,8 +212,7 @@ CATALYST_RESULT athdv_devices_enumerate(ATHDVLIB_DEVICES** devices) {
     catalyst::RESULT r = catmm_alloc(&memory, sizeof(ATHDVLIB_DEVICES));
     if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return catalyst::RESULT(r.status, 0x01, 0x01, r.detail);
     ATHDVLIB_DEVICES* snapshot = (ATHDVLIB_DEVICES*) memory;
-    catalyst::STATUS_CODE status = athdv_win_scan(snapshot, CATALYST_FALSE);
-    if (status == CATALYST_STATUS_CODE_SUCCESS) status = athdv_win_scan(snapshot, CATALYST_TRUE);
+    catalyst::STATUS_CODE status = athdv_win_scan_hid(snapshot);
     if (status == CATALYST_STATUS_CODE_SUCCESS) status = athdv_win_displays(snapshot);
     if (status != CATALYST_STATUS_CODE_SUCCESS) {
         r = athdv_devices_free(snapshot);

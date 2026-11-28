@@ -90,17 +90,12 @@ static const char* athdv_hex_id(const ATHDVLIB_TEXT* field) {
 }
 
 /* Store one bus/model identifier in addition to the native modalias. */
-static void athdv_bus_hwid(ATHDVLIB_DEVICE* device, CATALYST_BYTE kind) {
+static void athdv_bus_hwid(ATHDVLIB_DEVICE* device) {
     ATHDVLIB_TEXT vendor, product, bus;
     const char* root = device->path;
-    const char* vendor_key = kind == 0 ? "idVendor" : (kind == 1 ? "vendor" : "device/id/vendor");
-    const char* product_key = kind == 0 ? "idProduct" : (kind == 1 ? "device" : "device/id/product");
-    /* USB interface identity is distinct from the physical USB model. The
-     * interface's native modalias remains available; do not invent a bus ID. */
     device->bus_hwid.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
-    if (kind == 0 && device->type == ATHDVLIB_DEVICE_LOGICAL) return;
-    athdv_attribute(root, vendor_key, &vendor);
-    athdv_attribute(root, product_key, &product);
+    athdv_attribute(root, "device/id/vendor", &vendor);
+    athdv_attribute(root, "device/id/product", &product);
     if (vendor.status != catalyst::STATUS_CODE_SUCCESS) { device->bus_hwid.status = vendor.status; return; }
     if (product.status != catalyst::STATUS_CODE_SUCCESS) { device->bus_hwid.status = product.status; return; }
     const char* vid = athdv_hex_id(&vendor);
@@ -109,19 +104,15 @@ static void athdv_bus_hwid(ATHDVLIB_DEVICE* device, CATALYST_BYTE kind) {
     catalyst::NUINT used = 0;
     char* value = device->bus_hwid.text;
     const catalyst::NUINT capacity = sizeof(device->bus_hwid.text);
-    if (kind == 2) {
-        athdv_attribute(root, "device/id/bustype", &bus);
-        if (bus.status != catalyst::STATUS_CODE_SUCCESS) { device->bus_hwid.status = bus.status; return; }
-        const char* bid = athdv_hex_id(&bus);
-        if (!bid) { device->bus_hwid.status = catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT; return; }
-        device->bus_scheme = (CATALYST_ASCII) "linux-input";
-        if (!athdv_append(value, capacity, &used, bid) ||
-            !athdv_append(value, capacity, &used, ":")) {
-            device->bus_hwid.status = catalyst::STATUS_CODE_ERROR_BUFFER_OVERFLOW;
-            return;
-        }
-    } else {
-        device->bus_scheme = (CATALYST_ASCII) (kind == 0 ? "usb" : "pci");
+    athdv_attribute(root, "device/id/bustype", &bus);
+    if (bus.status != catalyst::STATUS_CODE_SUCCESS) { device->bus_hwid.status = bus.status; return; }
+    const char* bid = athdv_hex_id(&bus);
+    if (!bid) { device->bus_hwid.status = catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT; return; }
+    device->bus_scheme = (CATALYST_ASCII) "linux-input";
+    if (!athdv_append(value, capacity, &used, bid) ||
+        !athdv_append(value, capacity, &used, ":")) {
+        device->bus_hwid.status = catalyst::STATUS_CODE_ERROR_BUFFER_OVERFLOW;
+        return;
     }
     if (!athdv_append(value, capacity, &used, vid) ||
         !athdv_append(value, capacity, &used, ":") ||
@@ -173,48 +164,31 @@ static void athdv_linux_display(ATHDVLIB_DEVICE* device) {
     device->display.edid_status = status;
 }
 
-static void athdv_fill(ATHDVLIB_DEVICE* device, CATALYST_BYTE kind) {
-    if (kind == 3) { athdv_linux_display(device); return; }
-    device->type = kind == 2 ? ATHDVLIB_DEVICE_LOGICAL : ATHDVLIB_DEVICE_PHYSICAL;
-    /* USB interface records are logical; PCI records identify hardware functions. */
-    if (kind == 0) {
-        const char* name = athdv_basename(device->path);
-        while (*name && *name != ':') ++name;
-        if (*name == ':') device->type = ATHDVLIB_DEVICE_LOGICAL;
-    }
+static void athdv_fill_input(ATHDVLIB_DEVICE* device) {
+    device->type = ATHDVLIB_DEVICE_LOGICAL;
     const char* root = device->path;
-    if (kind == 2) {
-        athdv_attribute(root, "device/modalias", &device->hwid);
-        /* EVIOCGUNIQ is not necessarily a manufacturer serial. Do not expose it as one. */
-        device->serial.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
-        athdv_attribute(root, "device/name", &device->descriptor);
-        device->manufacturer.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
-        device->product.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
-        device->revision.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
-        ATHDVLIB_TEXT ev;
-        athdv_attribute(root, "device/capabilities/ev", &ev);
-        device->capability_status = ev.status;
-        if (ev.status == catalyst::STATUS_CODE_SUCCESS) {
-            catalyst::UINT mask;
-            if (!athdv_event_mask(ev.text, &mask)) device->capability_status = catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT;
-            else {
-                device->input = (mask & (((catalyst::UINT) 1 << EV_KEY) | ((catalyst::UINT) 1 << EV_ABS) | ((catalyst::UINT) 1 << EV_REL) | ((catalyst::UINT) 1 << EV_SW) | ((catalyst::UINT) 1 << EV_MSC))) ? CATALYST_TRUE : CATALYST_FALSE;
-                device->output = (mask & (((catalyst::UINT) 1 << EV_LED) | ((catalyst::UINT) 1 << EV_SND) | ((catalyst::UINT) 1 << EV_FF))) ? CATALYST_TRUE : CATALYST_FALSE;
-            }
+    athdv_attribute(root, "device/modalias", &device->hwid);
+    /* EVIOCGUNIQ is not necessarily a manufacturer serial. Do not expose it as one. */
+    device->serial.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
+    athdv_attribute(root, "device/name", &device->descriptor);
+    device->manufacturer.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
+    device->product.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
+    device->revision.status = catalyst::STATUS_CODE_ERROR_NOT_FOUND;
+    ATHDVLIB_TEXT ev;
+    athdv_attribute(root, "device/capabilities/ev", &ev);
+    device->capability_status = ev.status;
+    if (ev.status == catalyst::STATUS_CODE_SUCCESS) {
+        catalyst::UINT mask;
+        if (!athdv_event_mask(ev.text, &mask)) device->capability_status = catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT;
+        else {
+            device->input = (mask & (((catalyst::UINT) 1 << EV_KEY) | ((catalyst::UINT) 1 << EV_ABS) | ((catalyst::UINT) 1 << EV_REL) | ((catalyst::UINT) 1 << EV_SW) | ((catalyst::UINT) 1 << EV_MSC))) ? CATALYST_TRUE : CATALYST_FALSE;
+            device->output = (mask & (((catalyst::UINT) 1 << EV_LED) | ((catalyst::UINT) 1 << EV_SND) | ((catalyst::UINT) 1 << EV_FF))) ? CATALYST_TRUE : CATALYST_FALSE;
         }
-    } else {
-        athdv_attribute(root, "modalias", &device->hwid);
-        athdv_attribute(root, "serial", &device->serial);
-        athdv_attribute(root, "manufacturer", &device->manufacturer);
-        athdv_attribute(root, "product", &device->product);
-        athdv_attribute(root, "product", &device->descriptor);
-        athdv_attribute(root, kind == 0 ? "bcdDevice" : "revision", &device->revision);
-        device->capability_status = catalyst::STATUS_CODE_ERROR_NOT_IMPLEMENTED;
     }
-    athdv_bus_hwid(device, kind);
+    athdv_bus_hwid(device);
 }
 
-static CATALYST_RESULT athdv_scan(ATHDVLIB_DEVICES* snapshot, const char* root, CATALYST_BYTE kind) {
+static CATALYST_RESULT athdv_scan(ATHDVLIB_DEVICES* snapshot, const char* root, CATALYST_BOOL display) {
     DIR* dir = opendir(root);
     if (!dir) {
         if (errno == ENOENT) return catalyst::RESULT(catalyst::STATUS_CODE_SUCCESS, 0x80, 1, 0);
@@ -229,7 +203,7 @@ static CATALYST_RESULT athdv_scan(ATHDVLIB_DEVICES* snapshot, const char* root, 
             break;
         }
         if (entry->d_name[0] == '.') continue;
-        if (kind == 2 && !athdv_event_name(entry->d_name)) continue;
+        if (!display && !athdv_event_name(entry->d_name)) continue;
         char path[PATH_MAX], resolved[PATH_MAX];
         if (!athdv_join(path, sizeof(path), root, entry->d_name)) { result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_BUFFER_OVERFLOW, 0x80, 5, 0); break; }
         catalyst::STATUS_CODE resolved_status = athdv_resolve(path, resolved, sizeof(resolved));
@@ -237,7 +211,7 @@ static CATALYST_RESULT athdv_scan(ATHDVLIB_DEVICES* snapshot, const char* root, 
             if (resolved_status == catalyst::STATUS_CODE_ERROR_NOT_FOUND) continue;
             result = catalyst::RESULT(resolved_status, 0x80, 6, 0); break;
         }
-        if (kind == 3) {
+        if (display) {
             ATHDVLIB_TEXT connected;
             athdv_attribute(resolved, "status", &connected);
             if (connected.status != CATALYST_STATUS_CODE_SUCCESS || !athdv_native_equal(connected.text, "connected")) continue;
@@ -267,7 +241,8 @@ static CATALYST_RESULT athdv_scan(ATHDVLIB_DEVICES* snapshot, const char* root, 
         ATHDVLIB_DEVICE* device = &snapshot->data[snapshot->count];
         catmm_fill(device, 0, sizeof(*device));
         catmm_copy(device->path, resolved, athdv_native_extent(resolved) + 1);
-        athdv_fill(device, kind);
+        if (display) athdv_linux_display(device);
+        else athdv_fill_input(device);
         ++snapshot->count;
     }
     if (closedir(dir) != 0 && CATALYST_STATUS_CODE_IS_SUCCESS(result.status))
@@ -281,15 +256,15 @@ CATALYST_RESULT athdv_devices_enumerate(ATHDVLIB_DEVICES** devices) {
     CATALYST_RESULT r = catmm_alloc(&memory, sizeof(ATHDVLIB_DEVICES));
     if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) return catalyst::RESULT(r.status, 0x01, 0x01, r.detail);
     ATHDVLIB_DEVICES* snapshot = (ATHDVLIB_DEVICES*) memory;
-    const char* roots[] = { "/sys/bus/usb/devices", "/sys/bus/pci/devices", "/sys/class/input", "/sys/class/drm" };
+    const char* roots[] = { "/sys/class/input", "/sys/class/drm" };
     if (access("/sys/devices", F_OK) != 0 || access("/proc/self/fd", X_OK) != 0) {
         CATALYST_STATUS_CODE status = athdv_errno(errno);
         CATALYST_RESULT released = catmm_free(snapshot);
         if (!CATALYST_STATUS_CODE_IS_SUCCESS(released.status)) return catalyst::RESULT(released.status, 0x01, 0x02, released.detail);
         return catalyst::RESULT(status, 0x01, 0x03, 0);
     }
-    for (CATALYST_BYTE k = 0; k < 4; ++k) {
-        r = athdv_scan(snapshot, roots[k], k);
+    for (CATALYST_BYTE k = 0; k < 2; ++k) {
+        r = athdv_scan(snapshot, roots[k], k == 1 ? CATALYST_TRUE : CATALYST_FALSE);
         if (!CATALYST_STATUS_CODE_IS_SUCCESS(r.status)) {
             CATALYST_RESULT released = athdv_devices_free(snapshot);
             if (!CATALYST_STATUS_CODE_IS_SUCCESS(released.status)) return catalyst::RESULT(released.status, 0x01, 0x04, released.detail);

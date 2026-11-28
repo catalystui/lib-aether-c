@@ -26,10 +26,10 @@
 
 Aether implements Layer 1: System of the CatalystUI model. It exposes native system facilities through portable C contracts built upon [FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/) and Core's foundational representations.
 
-Aether exposes capabilities that are system-specific or not available on every Catalyst-compatible system. It preserves native availability and does not emulate unsupported facilities. Windowing belongs to Crystal. Aether identifies system and device facilities; discovery does not implement general-purpose device communication, event processing or report submission.
+Aether exposes native system identity and interaction-device facilities that are system-specific or not available on every Catalyst-compatible system. It is not a general-purpose operating system abstraction or hardware inventory. Aether provides native access contracts, while Crystal handles interactions and owns windowing, display modes, geometry and scaling. Unsupported facilities are not emulated. Current implementations cover discovery and interoperability; report transfer and event processing are not implemented.
 
 > [!NOTE]
-> Aether is in early development (1.0.0-alpha.1). Native system identification and device and display discovery (including Darwin USB/PCI registry services) are implemented for Windows, macOS, and Linux; native metadata and EDID availability vary by platform. API and ABI stability are not yet guaranteed.
+> Aether is in early development (1.0.0-alpha.1). Native system identification and interaction-device and display discovery are implemented for Windows, macOS, and Linux; native metadata and EDID availability vary by platform. API and ABI stability are not yet guaranteed.
 
 ## Libraries
 
@@ -51,8 +51,6 @@ Aether exposes capabilities that are system-specific or not available on every C
 <small style="opacity:0.8;margin-top:auto;">Link: <code>athdv</code></small>
 </div>
 </div>
-
-**[ATHRSLIB](api-reference/athrslib/index.md)** — Native logical processor count, base memory page size, and total physical memory. Link: `athrs`.
 
 ## Getting Started
 
@@ -93,7 +91,7 @@ cmake --preset aclang17-darwin24.6-arm64 -DCATALYST_AETHER_USE_INSTALLED_CORE=ON
 
 Use a compatible target, build configuration, and toolchain. Existing parent-provided Core targets take precedence. Static Aether libraries link to static Core libraries; shared Aether libraries link to shared Core libraries. For distribution, deploy the required shared Core runtime files and ABI aliases alongside Aether's runtime files.
 
-Aether exposes `Catalyst::athid_static`, `Catalyst::athid_shared`, `Catalyst::athdv_static`, `Catalyst::athdv_shared`, `Catalyst::athrs_static`, and `Catalyst::athrs_shared` to CMake source consumers. Its standalone verification programs are enabled by default only for top-level builds.
+Aether exposes `Catalyst::athid_static`, `Catalyst::athid_shared`, `Catalyst::athdv_static`, and `Catalyst::athdv_shared` to CMake source consumers. Its standalone verification programs are enabled by default only for top-level builds.
 
 ## Verification
 
@@ -102,7 +100,6 @@ Run the standalone programs from the configured output directory, using Release 
 ```powershell
 ./test_athidlib
 ./test_athdvlib
-./test_athrslib
 ./perf_athidlib
 ./perf_athdvlib
 ```
@@ -111,7 +108,7 @@ ATHIDLIB verification covers system identification and short-buffer preservation
 
 Performance programs compare the public C API and C++ wrappers using CPU-time samples. ATHIDLIB also measures its backend and independent native references where equivalent values are available; direct references omit some validation. ATHDVLIB measures full enumeration, cached metadata and EDID retrieval, and instance and native handle lookups. Its direct Darwin HID discovery reference is narrower than full enumeration and is not an equivalent overhead baseline. Unavailable capabilities are reported separately from failures.
 
-The configured Linux CI builds pass. macOS ARM64 manual verification covers system identification and device discovery, including display identification and primary-display lookup (514 ATHDVLIB checks passed, no failures). The internal display did not expose EDID through the current acquisition path. Successful EDID acquisition, Darwin USB/PCI registry discovery, and Windows/Linux display hardware execution remain unverified.
+CI covers Linux x86/x64, macOS ARM64, and Windows x64/ARM64. Prior macOS ARM64 manual verification covered system identification, HID discovery, display identification and primary-display lookup (514 ATHDVLIB checks passed, no failures). The internal display did not expose EDID through the current acquisition path. Windows CI has retrieved 128 bytes of EDID; physical external display verification remains outstanding.
 
 ## AI-Assisted Development
 

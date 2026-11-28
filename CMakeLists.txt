@@ -129,27 +129,6 @@ if(CORE_IMPORTED AND (TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN))
     )
 endif()
 
-# Native system resource inventory.
-if(TARGET_PLATFORM_WIN32)
-    set(ATHRSLIB_PLATFORM_SOURCE src/athrslib.win32.cpp)
-else()
-    set(ATHRSLIB_PLATFORM_SOURCE src/athrslib.posix.cpp)
-endif()
-add_library(athrslib_shared SHARED)
-add_library(athrslib_static STATIC)
-configure_target(
-    NAME athrs
-    TARGETS athrslib_shared athrslib_static
-    SOURCES ${ATHRSLIB_PLATFORM_SOURCE}
-)
-target_compile_definitions(athrslib_shared PRIVATE ATHRSLIB_EXPORTS INTERFACE ATHRSLIB_USE_DLL)
-foreach(KIND shared static)
-    target_include_directories(athrslib_${KIND} PUBLIC "${PROJECT_SOURCE_DIR}/include")
-    target_include_directories(athrslib_${KIND} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-    target_link_libraries(athrslib_${KIND} PUBLIC Catalyst::catalyst)
-    add_library(Catalyst::athrs_${KIND} ALIAS athrslib_${KIND})
-endforeach()
-
 # Define standalone verification and performance executables.
 if(CATALYST_AETHER_BUILD_TESTS)
     define_test_executables(
@@ -158,7 +137,6 @@ if(CATALYST_AETHER_BUILD_TESTS)
         SHARED_DEPENDS
             athidlib_shared
     )
-    target_link_libraries(test_athrslib PRIVATE Catalyst::athrs_static)
     target_link_libraries(test_athdvlib PRIVATE Catalyst::athdv_static)
     target_link_libraries(perf_athdvlib PRIVATE Catalyst::athdv_static)
 endif()

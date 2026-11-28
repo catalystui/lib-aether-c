@@ -1,6 +1,6 @@
 # ATHDVLIB
 
-Provides native device and display discovery, identification, and interoperability.
+Provides native interaction-device and display discovery, identification, and interoperability.
 
 **C Header:** `athdvlib.h`  
 **C++ Header:** `athdvlib.hpp`  
@@ -15,13 +15,17 @@ Production code uses Catalyst Core for memory operations and text validation. Li
 
 All pointers and indices must meet header preconditions; synchronize access externally. Device records, identifier strings, metadata, and EDID bytes are borrowed from a live snapshot. For Aether-wide requirements, see [Assumptions](../../assumptions/index.md).
 
-Device snapshots are finite and retain metadata until freed. A Linux sysfs instance path identifies a kernel resource, not a permanent identity; hot-plug may invalidate or reuse it. Linux enumerates USB/PCI sysfs devices and evdev endpoints; capability discovery is available for evdev endpoints and connected DRM display connectors. Unknown properties return NOT_FOUND or the native error. Metadata exceeding 1023 bytes is reported as BUFFER_OVERFLOW. Connected DRM connectors are also enumerated as logical display endpoints. EDID is copied from the kernel's binary connector attribute, not parsed. HWIDs are not device instance identities. The `usb` and `pci` schemes use uppercase four-hex-digit `VID:PID` pairs, while `linux-input` uses `BUS:VID:PID` with four hex digits per field. The native `linux-modalias` scheme preserves the original sysfs text. USB interface entries retain the modalias rather than claiming the physical USB model identity. When both a bus/model identifier and a modalias exist, the bus/model identifier is first. If a snapshot free fails, retry on the same snapshot; do not use any old borrowed references.
+Device snapshots are finite and retain metadata until freed. Enumeration targets native interaction endpoints, not arbitrary hardware inventory. The current native sources are HID interfaces, Linux evdev endpoints and display endpoints; these may include auxiliary HID/input functions, not just keyboards and mice. Device-class identification and audio endpoint discovery are not yet implemented. Native instance identities are not permanent; hot-plug may invalidate or reuse them. Unknown properties return NOT_FOUND or the native error. Metadata exceeding 1023 bytes is reported as BUFFER_OVERFLOW. HWIDs are not instance identities. If a snapshot free fails, retry on the same snapshot; do not use old borrowed references.
 
-### Windows and Darwin backend coverage
+### Native backend coverage
 
-Windows enumerates present SetupAPI PnP device instances and HID interfaces as separate records. The `windows-pnp` and `windows-hid` instance schemes distinguish device instance IDs and interface paths. Up to sixteen native PnP hardware identifiers are preserved; an overflow is reported, not truncated. HID capabilities and manufacturer, product and serial properties are queried where the OS permits; generic PnP records have no inferred physical/logical classification or I/O capability. Darwin enumerates IOHIDManager devices, USB and PCI registry services, and online CoreGraphics displays; HID records are identified using hexadecimal I/O registry entry IDs (`darwin-hid`), vendor/product IDs, and native HID properties. Input/output capability queries reflect native element direction only; they neither open a communication resource for callers nor interpret HID elements or transfer reports. Online CoreGraphics displays are enumerated separately from HID endpoints, and legacy public IOKit display information supplies EDID only when the native vendor/product/serial association is unambiguous. Darwin USB and PCI services use `darwin-usb` and `darwin-pci` registry entry IDs, independently of HID endpoints. Modern and legacy USB service classes are deduplicated by registry identity. Bus/model identifiers use four-digit `usb` or `pci` vendor/product pairs where available; USB text and revision metadata are optional. Bus records do not infer input/output capability. Persistent identity and arbitrary native-handle import remain unsupported. Darwin bus enumeration requires native hardware verification. Windows and Darwin snapshots use Core allocation and native SDK interfaces. Hardware identifier storage is allocated only for the reported count; snapshots retain ownership of this storage until release.
+Linux enumerates evdev endpoints and connected DRM display connectors. The `linux-sysfs` instance scheme preserves the canonical sysfs path. The `linux-input` hardware ID scheme uses uppercase four-hex-digit `BUS:VID:PID` fields; `linux-modalias` preserves the original native modalias. Where both exist, the bus/model identifier is first. EDID is copied from the kernel's binary connector attribute, not parsed.
 
-No third-party runtime is introduced. Windows uses SetupAPI, HID, User32, and registry APIs; macOS uses IOKit, CoreFoundation, and CoreGraphics. macOS ARM64 manual tests verified HID discovery, display identity and independent primary-display handle lookup. EDID was unavailable for the tested built-in display; successful EDID retrieval and Windows/Linux display hardware execution remain unverified.
+Windows enumerates present SetupAPI HID interfaces (`windows-hid`) and active monitor endpoints. SetupAPI is used to retrieve native PnP hardware identifiers and metadata associated with those endpoints, not to enumerate unrelated PnP devices. Up to sixteen hardware identifiers are preserved; overflow is reported, not truncated. HID capability, manufacturer, product and serial queries depend on native availability and permissions.
+
+Darwin enumerates IOHIDManager endpoints and online CoreGraphics displays. HID records use hexadecimal I/O registry entry IDs (`darwin-hid`), available vendor/product IDs and native HID properties. USB-backed HID records can expose the `usb` four-hex-digit vendor/product pair without enumerating the USB bus. Input/output capability queries reflect native element direction only; they neither open a communication resource for callers nor interpret HID elements or transfer reports. Windows and Darwin snapshots allocate hardware identifier storage for the discovered count and retain ownership until release.
+
+No third-party runtime is introduced. Windows uses SetupAPI, HID, User32 and registry APIs; macOS uses IOKit, CoreFoundation and CoreGraphics. Prior macOS ARM64 hardware verification established HID discovery, display identity and independent primary-display lookup; EDID was unavailable for the built-in display. Windows CI has retrieved 128 bytes of EDID. Physical external display verification remains outstanding.
 
 ### Display identification and native interoperability
 
@@ -123,7 +127,7 @@ The C++ wrappers use the same C ABI representations and forward to the C functio
 
 ### athdv_devices_enumerate
 
-Enumerate a snapshot into an empty output slot; null on failure.
+Enumerate native interaction endpoints into an empty output slot; null on failure.
 
 ```c
 CATALYST_RESULT athdv_devices_enumerate(ATHDVLIB_DEVICES** devices);

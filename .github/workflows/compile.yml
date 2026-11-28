@@ -79,13 +79,6 @@ jobs:
           if ($LASTEXITCODE -eq 2) { Write-Host "::notice::Some native device capabilities were unavailable." }
           exit 0
 
-      - name: Run system resource verification
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $false
-          & "./build/linux/linux/${{ matrix.arch }}/release/test_athrslib"
-          if ($LASTEXITCODE -notin 0,2) { throw "ATHRSLIB verification failed: $LASTEXITCODE" }
-          exit 0
-
       - name: Compile public C headers
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -210,7 +203,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $false
           $output = 'build/${{ matrix.vendor }}/${{ matrix.system }}/${{ matrix.arch }}/release'
           $suffix = if ('${{ matrix.vendor }}' -eq 'microsoft') { '.exe' } else { '' }
-          foreach ($name in 'test_athidlib', 'test_athdvlib', 'test_athrslib') {
+          foreach ($name in 'test_athidlib', 'test_athdvlib') {
             $path = Join-Path $output "$name$suffix"
             if (!(Test-Path $path -PathType Leaf)) { throw "Missing verification program: $path" }
             & "./$path"

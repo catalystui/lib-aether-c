@@ -44,7 +44,7 @@ typedef CATALYST_BYTE ATHDVLIB_DEVICE_TYPE;
  * Borrowed references are invalidated by release; synchronize access externally.
  * Discovery and capability metadata do not grant permission to open or operate a device. */
 
-/** Enumerate a snapshot into an empty output slot; null on failure. */
+/** Enumerate native interaction endpoints into an empty output slot; null on failure. */
 ATHDVLIB_API CATALYST_RESULT athdv_devices_enumerate(ATHDVLIB_DEVICES** devices);
 
 /** Release a live snapshot; on partial cleanup failure retry using the same snapshot. */

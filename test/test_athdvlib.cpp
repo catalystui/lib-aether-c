@@ -45,6 +45,22 @@ int main(int argc, char** argv) {
         if (report.result("instance identifier", r, 0x06))
             report.check(same_identifier(id, other) && same_result(r, c), "identifier C/C++ parity");
         else report.check(!id.scheme && !id.value, "identifier failure outputs");
+        if (valid_identifier(id)) {
+            const char* scheme = (const char*) id.scheme;
+#if TARGET_PLATFORM_WIN32
+            report.check(!std::strcmp(scheme, "windows-hid") ||
+                !std::strcmp(scheme, "windows-monitor") ||
+                !std::strcmp(scheme, "windows-display-source"), "interaction endpoint scheme");
+#elif TARGET_PLATFORM_DARWIN
+            report.check(!std::strcmp(scheme, "darwin-hid") ||
+                !std::strcmp(scheme, "darwin-display"), "interaction endpoint scheme");
+#elif TARGET_PLATFORM_LINUX
+            const char* path = (const char*) id.value;
+            const char* name = std::strrchr(path, '/');
+            report.check(!std::strcmp(scheme, "linux-sysfs") && name &&
+                (athdv_device_is_display(d) || !std::strncmp(name + 1, "event", 5)), "interaction endpoint path");
+#endif
+        }
         catalyst::NUINT ids = 0, cppIds = 0;
         r = athdv_device_get_hwid_count(d, &ids); c = catalyst::device::device_get_hwid_count(d, &cppIds);
         if (report.result("HWID count", r, 0x07)) {

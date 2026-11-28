@@ -6,7 +6,7 @@ These principles apply to public C functions, C++ wrappers, and internal helpers
 
 Aether uses Core's foundational representations. The C++ aliases of C types preserve their representations. The compiled libraries' inline C++ wrappers forward to the C API and preserve its ownership and failure guarantees.
 
-[FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/) defines representations; [FRELSPEC Revision 2.1](https://catalystui.org/specifications/languages/frelspec/) defines relationships, including memory before collections. Aether builds upon Core and exposes native capabilities that are not meaningfully available on every supported system. Individual module references document their specific native requirements, ownership, storage, and operation contracts.
+[FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/) defines representations; [FRELSPEC Revision 2.1](https://catalystui.org/specifications/languages/frelspec/) defines relationships, including memory before collections. Aether builds upon Core and exposes native Layer 1 interaction capabilities that are not meaningfully available on every supported system. Non-universality alone does not establish membership in Aether. Individual module references document their specific native requirements, ownership, storage, and operation contracts.
 
 ## Contents
 
@@ -35,11 +35,11 @@ Aether uses Core's foundational representations. The C++ aliases of C types pres
 <div style="flex:1 1 calc(50% - 0.5rem);min-width:min(100%, 15rem);box-sizing:border-box;padding:1.2rem;border:1px solid color-mix(in srgb, currentColor 19%, transparent);border-radius:12px;background:color-mix(in srgb, currentColor 3%, transparent);">
 <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;width:32px;height:32px;margin:0.15rem auto 0.65rem;opacity:0.9;"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h10M7 13h6"/></svg>
 <p style="text-align:center;"><strong>Aether · Native system capabilities</strong></p>
-<p>Facilities specific to a system or unavailable on some supported systems, such as retrieving an operating system distribution version.</p>
+<p>System-specific facilities relevant to human-computer interaction, such as native system identification and interaction-device access. Unrelated operating system facilities are outside the current scope.</p>
 </div>
 </div>
 
-A target may lack a capability, a particular value, or permission to retrieve it. These are distinct operational conditions. Aether does not invent missing native data or emulate unsupported facilities. It exposes native identity, metadata, capability discovery, and native interoperability without imposing a general-purpose device communication or event-processing model. Aether acquires native EDID bytes; interpreting their contents is outside its acquisition contract. Windowing belongs to Crystal.
+A target may lack a capability, a particular value, or permission to retrieve it. These are distinct operational conditions. Aether does not invent missing native data or emulate unsupported facilities. It exposes native identity, metadata, capability discovery, and native interoperability without imposing a general-purpose device communication or event-processing model. Aether acquires native EDID bytes; interpreting their contents is outside its acquisition contract. Crystal owns windowing, display modes, geometry, scaling, and the handling of interactions.
 
 ## Numerics and Arithmetic
 

@@ -26,11 +26,6 @@
                     "title": "ATHDVLIB",
                     "path": "/api-reference/athdvlib",
                     "alignment": "block"
-                },
-                {
-                    "title": "ATHRSLIB",
-                    "path": "/api-reference/athrslib",
-                    "alignment": "block"
                 }
             ]
         }
