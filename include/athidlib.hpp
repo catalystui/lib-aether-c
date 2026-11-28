@@ -9,6 +9,17 @@ namespace catalyst {
  * C++ API :: SYSTEM IDENTIFICATION
  * ------------------------------------------------------------------------------------------------- */
 
+typedef ::ATHIDLIB_SYSTEM SYSTEM;
+typedef ::ATHIDLIB_ARCHITECTURE ARCHITECTURE;
+
+inline SYSTEM system_get_type() {
+    return ::athid_system_get_type();
+}
+
+inline ARCHITECTURE system_get_architecture() {
+    return ::athid_system_get_architecture();
+}
+
 inline RESULT system_get_name(UTF8W output, NUINT capacity, NUINT* required) {
     return ::athid_system_get_name(output, capacity, required);
 }
@@ -23,10 +34,6 @@ inline RESULT system_get_distribution(UTF8W output, NUINT capacity, NUINT* requi
 
 inline RESULT system_get_distribution_version(UTF8W output, NUINT capacity, NUINT* required) {
     return ::athid_system_get_distribution_version(output, capacity, required);
-}
-
-inline RESULT system_get_architecture(UTF8W output, NUINT capacity, NUINT* required) {
-    return ::athid_system_get_architecture(output, capacity, required);
 }
 
 inline RESULT system_get_hostname(UTF8W output, NUINT capacity, NUINT* required) {

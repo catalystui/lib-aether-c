@@ -22,7 +22,32 @@ extern "C" {
  * C API :: SYSTEM IDENTIFICATION
  * ------------------------------------------------------------------------------------------------- */
 
-/* All queries use caller-owned UTF-8 storage; capacity and required include
+/** An operating system family. UNKNOWN means identification failed; UNSUPPORTED means a known family outside Aether's supported set. */
+typedef CATALYST_BYTE ATHIDLIB_SYSTEM;
+
+#define ATHIDLIB_SYSTEM_UNKNOWN     0x00
+#define ATHIDLIB_SYSTEM_WINDOWS     0x01
+#define ATHIDLIB_SYSTEM_DARWIN      0x02
+#define ATHIDLIB_SYSTEM_LINUX       0x03
+#define ATHIDLIB_SYSTEM_UNSUPPORTED 0xFF
+
+/** A native system architecture. UNKNOWN means identification failed; UNSUPPORTED means a known architecture outside Aether's supported set. */
+typedef CATALYST_BYTE ATHIDLIB_ARCHITECTURE;
+
+#define ATHIDLIB_ARCHITECTURE_UNKNOWN     0x00
+#define ATHIDLIB_ARCHITECTURE_X86         0x01
+#define ATHIDLIB_ARCHITECTURE_X64         0x02
+#define ATHIDLIB_ARCHITECTURE_ARM         0x03
+#define ATHIDLIB_ARCHITECTURE_ARM64       0x04
+#define ATHIDLIB_ARCHITECTURE_UNSUPPORTED 0xFF
+
+/** Retrieve the operating system family. */
+ATHIDLIB_API ATHIDLIB_SYSTEM athid_system_get_type(void);
+
+/** Retrieve the native system architecture, not the executing application's architecture. */
+ATHIDLIB_API ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void);
+
+/* Text queries use caller-owned UTF-8 storage; capacity and required include
  * the terminating zero. Pass output = 0 and capacity = 0 to query the size.
  * Otherwise output must be writable for capacity units; required must be
  * writable and must not overlap output. Insufficient
@@ -39,9 +64,6 @@ ATHIDLIB_API CATALYST_RESULT athid_system_get_distribution(CATALYST_UTF8W output
 
 /** Retrieve the operating system distribution version. */
 ATHIDLIB_API CATALYST_RESULT athid_system_get_distribution_version(CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
-
-/** Retrieve the native system architecture. */
-ATHIDLIB_API CATALYST_RESULT athid_system_get_architecture(CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
 
 /** Retrieve the system hostname. */
 ATHIDLIB_API CATALYST_RESULT athid_system_get_hostname(CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
