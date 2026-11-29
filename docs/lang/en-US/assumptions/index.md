@@ -35,11 +35,11 @@ Aether uses Core's foundational representations. The C++ aliases of C types pres
 <div style="flex:1 1 calc(50% - 0.5rem);min-width:min(100%, 15rem);box-sizing:border-box;padding:1.2rem;border:1px solid color-mix(in srgb, currentColor 19%, transparent);border-radius:12px;background:color-mix(in srgb, currentColor 3%, transparent);">
 <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;width:32px;height:32px;margin:0.15rem auto 0.65rem;opacity:0.9;"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h10M7 13h6"/></svg>
 <p style="text-align:center;"><strong>Aether · Native system capabilities</strong></p>
-<p>Common native system utilities that can meaningfully serve Catalyst libraries independently of any one library's model, such as system identification and EDID access. Unrelated operating system facilities are outside the current scope.</p>
+<p>Common native system utilities that can meaningfully serve Catalyst libraries independently of any one library's model, such as system identification. Unrelated operating system facilities are outside the current scope.</p>
 </div>
 </div>
 
-A target may lack a capability, a particular value, or permission to retrieve it. Aether exposes individual cross-library utilities through shared public contracts; platform implementations supply their native behavior. Library-specific native operations stay with their owning library, such as display discovery for Crystal's windowing model. It does not invent missing data, enumerate a device ecosystem, or emulate unsupported facilities. Callers supply native display references for EDID retrieval. The acquisition operation returns raw bytes, while separate, platform-independent procedures extract the descriptor and manufacturer identifier from a readable base block. Those procedures do not certify the validity of the entire EDID. Crystal owns windowing, display modes, geometry, scaling and interaction handling.
+A target may lack a capability, a particular value, or permission to retrieve it. Aether exposes individual cross-library utilities through shared public contracts; platform implementations supply their native behavior. Library-specific native operations stay with their owning library, such as display discovery and EDID interpretation for Crystal's windowing model. It does not invent missing data, enumerate a device ecosystem, or emulate unsupported facilities. Crystal owns windowing, display modes, geometry, scaling and interaction handling.
 
 ## Numerics and Arithmetic
 
@@ -219,7 +219,7 @@ Return `CATALYST_RESULT` (`RESULT` in C++) by value on every exit, including suc
 | --- | --- | --- |
 | [`athid_system_get_name`](../api-reference/athidlib/index.md#athid_system_get_name) | `CATALYST_RESULT` | Native retrieval, validation, or copying may fail. |
 | [`athid_system_get_type`](../api-reference/athidlib/index.md#athid_system_get_type) | `ATHIDLIB_SYSTEM` | An ordinary numeric identifier, including unknown or unsupported. |
-| [`athdv_edid_get_descriptor`](../api-reference/athdvlib/index.md#athdv_edid_get_descriptor) | `void` | Writes a bounded ASCII string; absence is an ordinary empty string. |
+| Non-reporting procedure | `void` | Writes outputs or mutates storage without a reportable outcome. |
 
 Zero, false, equality, emptiness, absence, and no-ops are not inherently failures. For example, an empty ASCII string has length zero; this is an ordinary successful outcome. An operation that already requires a Result follows its documented no-op contract.
 

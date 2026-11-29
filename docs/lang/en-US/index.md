@@ -24,12 +24,12 @@
 </div>
 </div>
 
-Aether implements Layer 1: System of the CatalystUI model. It exposes native system facilities through portable C contracts built upon [FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/) and Core's foundational representations.
+Aether provides shared access to Layer 1: System of the CatalystUI model. It exposes native system facilities through portable C contracts built upon [FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/) and Core's foundational representations.
 
-Aether exposes shared, operation-oriented native system utilities commonly needed across Catalyst libraries. The operating system implements Layer 1; Aether provides the interface to its facilities rather than modeling the operating system or its device ecosystem. Core supplies foundational operations; Crystal owns windowing, display modes, geometry, scaling and interaction handling. Aether does not emulate unavailable native facilities.
+Aether exposes shared, operation-oriented native system utilities commonly needed across Catalyst libraries. The operating system implements Layer 1; Aether provides the interface to its facilities rather than modeling the operating system or its device ecosystem. Core supplies foundational operations; Crystal owns display identification and interpretation, windowing, display modes, geometry, scaling and interaction handling. Aether does not emulate unavailable native facilities.
 
 > [!NOTE]
-> Aether is in beta development (1.0.0-beta.1). System identification and native display EDID retrieval are implemented for Windows, macOS, and Linux; EDID availability varies by platform and display. EDID field extraction is platform-independent. API and ABI stability are not yet guaranteed.
+> Aether is in beta development (1.0.0-beta.1). System identification is implemented for Windows, macOS, and Linux; individual native values may be unavailable. API and ABI stability are not yet guaranteed.
 
 ## Libraries
 
@@ -41,14 +41,6 @@ Aether exposes shared, operation-oriented native system utilities commonly neede
 
 <p style="margin:0 0 0.85rem;max-width:20rem;">Identify the operating system, distribution, architecture, and hostname.</p>
 <small style="opacity:0.8;margin-top:auto;">Link: <code>athid</code></small>
-</div>
-<div style="flex:1 1 calc(50% - 0.5rem);min-width:min(100%, 15rem);box-sizing:border-box;padding:1.2rem;border:1px solid color-mix(in srgb, currentColor 19%, transparent);border-radius:12px;background:color-mix(in srgb, currentColor 3%, transparent);display:flex;flex-direction:column;align-items:center;text-align:center;">
-<svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;width:32px;height:32px;margin:0.15rem auto 0.8rem;opacity:0.9;"><rect x="3" y="3" width="12" height="9" rx="1.5"/><path d="M9 12v3M6 15h6"/><rect x="16" y="10" width="5" height="11" rx="1"/><path d="M18 18h1"/></svg>
-
-**[ATHDVLIB](api-reference/athdvlib/index.md)**
-
-<p style="margin:0 0 0.85rem;max-width:20rem;">Retrieve native display EDID and extract its descriptor and manufacturer identifier.</p>
-<small style="opacity:0.8;margin-top:auto;">Link: <code>athdv</code></small>
 </div>
 </div>
 
@@ -91,7 +83,7 @@ cmake --preset aclang17-darwin24.6-arm64 -DCATALYST_AETHER_USE_INSTALLED_CORE=ON
 
 Use a compatible target, build configuration, and toolchain. Existing parent-provided Core targets take precedence. Static Aether libraries link to static Core libraries; shared Aether libraries link to shared Core libraries. For distribution, deploy the required shared Core runtime files and ABI aliases alongside Aether's runtime files.
 
-Aether exposes `Catalyst::athid_static`, `Catalyst::athid_shared`, `Catalyst::athdv_static`, and `Catalyst::athdv_shared` to CMake source consumers. Its standalone verification programs are enabled by default only for top-level builds.
+Aether exposes `Catalyst::athid_static` and `Catalyst::athid_shared` to CMake source consumers. Its standalone verification programs are enabled by default only for top-level builds.
 
 ## Verification
 
@@ -99,16 +91,14 @@ Run the standalone programs from the configured output directory, using Release 
 
 ```powershell
 ./test_athidlib
-./test_athdvlib
 ./perf_athidlib
-./perf_athdvlib
 ```
 
-ATHIDLIB verifies all seven identification operations, C/C++ parity and text-buffer contracts. ATHDVLIB verifies native EDID retrieval and its buffer contracts, and independently verifies descriptor and manufacturer extraction with synthetic base blocks. On Windows and macOS, it obtains a primary display reference from the OS. On Linux it selects a DRM connector or accepts a connector directory path as an argument. Use `test_athdvlib --verbose` for individual successful checks.
+ATHIDLIB verifies all seven identification operations, C/C++ parity and text-buffer contracts.
 
-Performance programs compare native C references, the C API and C++ wrappers using the median of three standard clock samples (CPU time on POSIX, elapsed time with MSVC). ATHIDLIB also measures its textual-query backend. ATHDVLIB measures field extraction before native acquisition so a display with no accessible EDID does not prevent extraction benchmarks. Native comparisons are omitted when their preflight results do not match. Verification programs return 0 on success, 1 on failure and 2 when a native facility is unavailable without a verification failure.
+Performance programs compare native C references, the C API and C++ wrappers using the median of three standard clock samples (CPU time on POSIX, elapsed time with MSVC). ATHIDLIB also measures its textual-query backend. Native comparisons are omitted when their preflight results do not match. Verification programs return 0 on success, 1 on failure and 2 when a native facility is unavailable without a verification failure.
 
-The compile workflow covers Linux x86/x64, matching Core's runner matrix. Native verification on other systems is manual. Build coverage does not imply physical-device coverage; native EDID availability depends on the OS and display. Physical MacBook testing has verified system identification and the unavailable-EDID path; earlier Windows CI runs retrieved 128-byte EDID blocks.
+The compile workflow covers Linux x86/x64, matching Core's runner matrix. Native verification on other systems is manual. Physical MacBook testing has verified system identification.
 
 ## AI-Assisted Development
 

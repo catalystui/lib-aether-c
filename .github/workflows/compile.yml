@@ -67,7 +67,7 @@ jobs:
       - name: Run verification
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          foreach ($name in 'test_athidlib', 'test_athdvlib') {
+          foreach ($name in 'test_athidlib') {
             & "./build/linux/linux/${{ matrix.arch }}/release/$name"
             if ($LASTEXITCODE -notin 0,2) { throw "$name failed: $LASTEXITCODE" }
             if ($LASTEXITCODE -eq 2) { Write-Host "::notice::$name reported unavailable native facilities." }

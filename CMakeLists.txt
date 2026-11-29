@@ -78,44 +78,6 @@ if(CORE_IMPORTED AND (TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN))
     )
 endif()
 
-# Native display EDID retrieval.
-if(TARGET_PLATFORM_LINUX)
-    set(MODULE_SOURCE "src/athdvlib.linux.cpp")
-elseif(TARGET_PLATFORM_WIN32)
-    set(MODULE_SOURCE "src/athdvlib.win32.cpp")
-elseif(TARGET_PLATFORM_DARWIN)
-    set(MODULE_SOURCE "src/athdvlib.darwin.cpp")
-else()
-    set(MODULE_SOURCE "src/athdvlib.unsupported.cpp")
-endif()
-add_library(athdvlib_shared SHARED)
-add_library(athdvlib_static STATIC)
-configure_target(
-    NAME athdv
-    TARGETS athdvlib_shared athdvlib_static
-    SOURCES src/athdvlib.cpp ${MODULE_SOURCE}
-)
-target_compile_definitions(athdvlib_shared PRIVATE ATHDVLIB_EXPORTS INTERFACE ATHDVLIB_USE_DLL)
-foreach(KIND shared static)
-    set(TARGET_NAME "athdvlib_${KIND}")
-    target_include_directories(${TARGET_NAME} PUBLIC "${PROJECT_SOURCE_DIR}/include")
-    target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-    target_link_libraries(${TARGET_NAME} PUBLIC Catalyst::catalyst)
-    target_link_libraries(${TARGET_NAME} PRIVATE Catalyst::catmm_${KIND} Catalyst::catte_${KIND})
-    if(TARGET_PLATFORM_WIN32)
-        target_link_libraries(${TARGET_NAME} PRIVATE setupapi user32 advapi32)
-    elseif(TARGET_PLATFORM_DARWIN)
-        target_link_libraries(${TARGET_NAME} PRIVATE "-framework IOKit" "-framework CoreFoundation" "-framework CoreGraphics")
-    endif()
-    add_library(Catalyst::athdv_${KIND} ALIAS ${TARGET_NAME})
-endforeach()
-if(CORE_IMPORTED AND (TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN))
-    set_target_properties(athdvlib_shared PROPERTIES
-        BUILD_WITH_INSTALL_RPATH FALSE
-        BUILD_RPATH_USE_ORIGIN TRUE
-    )
-endif()
-
 option(CATALYST_AETHER_BUILD_TESTS "Build Aether's standalone verification and performance programs" ${PROJECT_IS_TOP_LEVEL})
 if(CATALYST_AETHER_BUILD_TESTS)
     define_test_executables(
@@ -124,15 +86,8 @@ if(CATALYST_AETHER_BUILD_TESTS)
         SHARED_DEPENDS
             athidlib_shared
     )
-    target_link_libraries(test_athdvlib PRIVATE Catalyst::athdv_static)
-    target_link_libraries(perf_athdvlib PRIVATE Catalyst::athdv_static)
     if(TARGET_PLATFORM_WIN32)
-        target_link_libraries(test_athdvlib PRIVATE user32)
-        target_link_libraries(perf_athdvlib PRIVATE user32 setupapi advapi32)
         target_link_libraries(perf_athidlib PRIVATE advapi32)
-    elseif(TARGET_PLATFORM_DARWIN)
-        target_link_libraries(test_athdvlib PRIVATE "-framework CoreGraphics")
-        target_link_libraries(perf_athdvlib PRIVATE "-framework CoreGraphics" "-framework CoreFoundation" "-framework IOKit")
     endif()
 endif()
 
@@ -140,13 +95,13 @@ endif()
 # The publishing workflow also installs the pinned Core dependency.
 option(CATALYST_AETHER_INSTALL "Install Aether libraries and headers" ${PROJECT_IS_TOP_LEVEL})
 if(CATALYST_AETHER_INSTALL)
-    install(TARGETS athidlib_static athidlib_shared athdvlib_static athdvlib_shared
+    install(TARGETS athidlib_static athidlib_shared
         RUNTIME DESTINATION .
         LIBRARY DESTINATION .
         ARCHIVE DESTINATION lib
     )
     if(TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN)
-        foreach(TARGET_NAME athidlib_shared athdvlib_shared)
+        foreach(TARGET_NAME athidlib_shared)
             get_target_property(ABI_NAME ${TARGET_NAME} CATALYST_ABI_NAME)
             get_target_property(LINKER_NAME ${TARGET_NAME} CATALYST_LINKER_NAME)
             install(FILES "$<TARGET_FILE_DIR:${TARGET_NAME}>/${ABI_NAME}" DESTINATION .)

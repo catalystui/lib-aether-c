@@ -191,7 +191,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $output = "build/$env:TARGET_VENDOR/$env:TARGET_SYSTEM/$env:TARGET_ARCHITECTURE/release"
           $suffix = if ($IsWindows) { '.exe' } else { '' }
-          $modules = 'athid', 'athdv'
+          $modules = 'athid'
           cmake --install target/publish --config Release --prefix "${PWD}/package"
           foreach ($module in $modules) {
             foreach ($kind in 'test', 'perf') {
