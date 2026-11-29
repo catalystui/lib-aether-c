@@ -1,6 +1,6 @@
 #ifndef ATHIDLIB_INTERNAL_HPP
 #define ATHIDLIB_INTERNAL_HPP
-#include "catalyst.h"
+#include "athidlib.h"
 #include "catmmlib.h"
 
 enum ATHIDLIB_FIELD {
@@ -28,5 +28,13 @@ CATALYST_RESULT athid_prepare_output(ATHIDLIB_FIELD field, CATALYST_NUINT length
  * A cleanup failure supersedes success or insufficient destination capacity. */
 CATALYST_RESULT athid_release(CATMMLIB_POINTERW memory, CATALYST_RESULT result,
     CATALYST_OPERATION_CODE operation, CATALYST_NUINT* required);
+
+#if TARGET_PLATFORM_LINUX || TARGET_PLATFORM_DARWIN
+/* Translate readable, terminated native values without performing OS calls. */
+CATALYST_RESULT athid_copy(ATHIDLIB_FIELD field, const char* value,
+    CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
+CATALYST_BOOL athid_equals(const char* value, const char* literal);
+ATHIDLIB_ARCHITECTURE athid_architecture_from_name(const char* name);
+#endif
 
 #endif /* ATHIDLIB_INTERNAL_HPP */

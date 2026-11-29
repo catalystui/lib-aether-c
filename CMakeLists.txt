@@ -33,11 +33,19 @@ foreach(CORE_TARGET Catalyst::catalyst Catalyst::catmm_static Catalyst::catmm_sh
 endforeach()
 
 if(TARGET_PLATFORM_WIN32)
-    set(ATHIDLIB_PLATFORM_SOURCE src/athidlib.win32.cpp)
-elseif(TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN)
-    set(ATHIDLIB_PLATFORM_SOURCE src/athidlib.posix.cpp)
+    set(ATHIDLIB_PLATFORM_SOURCES src/athidlib.win32.cpp)
+elseif(TARGET_PLATFORM_LINUX)
+    set(ATHIDLIB_PLATFORM_SOURCES
+        src/athidlib.linux.cpp
+        src/athidlib.linux.x11.cpp
+        src/athidlib.linux.wayland.cpp
+        src/athidlib.internal.linux.hpp
+    )
+elseif(TARGET_PLATFORM_DARWIN)
+    enable_language(OBJCXX)
+    set(ATHIDLIB_PLATFORM_SOURCES src/athidlib.darwin.mm)
 else()
-    set(ATHIDLIB_PLATFORM_SOURCE src/athidlib.unsupported.cpp)
+    set(ATHIDLIB_PLATFORM_SOURCES src/athidlib.unsupported.cpp)
 endif()
 
 add_library(athidlib_shared SHARED)
@@ -48,7 +56,7 @@ configure_target(
     SOURCES
         src/athidlib.cpp
         src/athidlib.internal.hpp
-        ${ATHIDLIB_PLATFORM_SOURCE}
+        ${ATHIDLIB_PLATFORM_SOURCES}
 )
 foreach(TARGET_NAME athidlib_shared athidlib_static)
     target_include_directories(${TARGET_NAME} PUBLIC

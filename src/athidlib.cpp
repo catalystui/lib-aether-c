@@ -77,6 +77,41 @@ CATALYST_RESULT athid_release(CATMMLIB_POINTERW memory, CATALYST_RESULT result,
 }
 
 /* -------------------------------------------------------------------------------------------------
+ * Shared native value translation
+ * ------------------------------------------------------------------------------------------------- */
+
+#if TARGET_PLATFORM_LINUX || TARGET_PLATFORM_DARWIN
+/* Native byte strings use the UTF-8 code-unit representation. */
+CATALYST_RESULT athid_copy(ATHIDLIB_FIELD field, const char* value,
+    catalyst::UTF8W output, catalyst::NUINT capacity, catalyst::NUINT* required) {
+    return athid_copy_utf8(field, (catalyst::UTF8) value, output, capacity, required);
+}
+
+/* Compare a terminated native value with a known literal without reading past it. */
+CATALYST_BOOL athid_equals(const char* value, const char* literal) {
+    while (*literal != 0) {
+        if (*value++ != *literal++) return catalyst::FALSE;
+    }
+    return *value == 0 ? catalyst::TRUE : catalyst::FALSE;
+}
+
+ATHIDLIB_ARCHITECTURE athid_architecture_from_name(const char* name) {
+    /* Translate native uname data at the platform boundary, not public dispatch keys. */
+    if (athid_equals(name, "x86_64") || athid_equals(name, "amd64")) return ATHIDLIB_ARCHITECTURE_X64;
+    if (athid_equals(name, "i386") || athid_equals(name, "i486") ||
+        athid_equals(name, "i586") || athid_equals(name, "i686") ||
+        athid_equals(name, "x86")) return ATHIDLIB_ARCHITECTURE_X86;
+    if (athid_equals(name, "aarch64") || athid_equals(name, "aarch64_be") ||
+        athid_equals(name, "arm64")) return ATHIDLIB_ARCHITECTURE_ARM64;
+    if (athid_equals(name, "arm") || athid_equals(name, "armv5tel") ||
+        athid_equals(name, "armv6l") || athid_equals(name, "armv7l") ||
+        athid_equals(name, "armv7b") || athid_equals(name, "armv8l")) return ATHIDLIB_ARCHITECTURE_ARM;
+    if (athid_equals(name, "unknown")) return ATHIDLIB_ARCHITECTURE_UNKNOWN;
+    return ATHIDLIB_ARCHITECTURE_UNSUPPORTED;
+}
+#endif
+
+/* -------------------------------------------------------------------------------------------------
  * C API :: SYSTEM IDENTIFICATION
  * ------------------------------------------------------------------------------------------------- */
 

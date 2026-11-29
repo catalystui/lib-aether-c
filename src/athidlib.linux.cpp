@@ -1,28 +1,18 @@
 #if !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
-#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
-#define _DARWIN_C_SOURCE 1
-#endif
 #include "cmakecfg.h"
-#if TARGET_PLATFORM_LINUX || TARGET_PLATFORM_DARWIN
+#if TARGET_PLATFORM_LINUX
 #include "athidlib.internal.hpp"
 #include "athidlib.h"
 #include "catalyst.hpp"
 #include "catmmlib.h"
 #include <sys/utsname.h>
 #include <errno.h>
-#if TARGET_PLATFORM_LINUX
+#include "athidlib.internal.linux.hpp"
 #include <fcntl.h>
 #include <stdlib.h>
 #include <unistd.h>
-#endif
-#if TARGET_PLATFORM_DARWIN
-#include <sys/sysctl.h>
-/* sysctl.h transitively includes Mach Boolean macros. */
-#undef TRUE
-#undef FALSE
-#endif
 
 
 /* -------------------------------------------------------------------------------------------------
@@ -41,21 +31,6 @@ static catalyst::STATUS_CODE athid_errno_status(int error) {
     }
 }
 
-/* Native byte strings use the UTF-8 code-unit representation. */
-static CATALYST_RESULT athid_copy(ATHIDLIB_FIELD field, const char* value,
-    catalyst::UTF8W output, catalyst::NUINT capacity, catalyst::NUINT* required) {
-    return athid_copy_utf8(field, (catalyst::UTF8) value, output, capacity, required);
-}
-
-/* Compare a terminated native value with a known literal without reading past it. */
-static catalyst::BOOL athid_equals(const char* value, const char* literal) {
-    while (*literal != 0) {
-        if (*value++ != *literal++) return catalyst::FALSE;
-    }
-    return *value == 0 ? catalyst::TRUE : catalyst::FALSE;
-}
-
-#if TARGET_PLATFORM_LINUX
 /* -------------------------------------------------------------------------------------------------
  * Linux distribution identification
  * ------------------------------------------------------------------------------------------------- */
@@ -186,56 +161,6 @@ static CATALYST_RESULT athid_distribution(ATHIDLIB_FIELD field, catalyst::UTF8W 
     }
     return athid_release(storage, result, 0x22, required);
 }
-#endif
-
-#if TARGET_PLATFORM_DARWIN
-/* -------------------------------------------------------------------------------------------------
- * Darwin distribution identification
- * ------------------------------------------------------------------------------------------------- */
-
-static CATALYST_RESULT athid_distribution_version(ATHIDLIB_FIELD field, catalyst::UTF8W output,
-    catalyst::NUINT capacity, catalyst::NUINT* required) {
-    catalyst::CONTEXT_CODE context = (catalyst::CONTEXT_CODE) field;
-    char local[128];
-    char* value = local;
-    CATMMLIB_POINTERW storage = 0;
-    size_t length = sizeof(local);
-    size_t allocated = length;
-    if (sysctlbyname("kern.osproductversion", value, &length, 0, 0) != 0) {
-        int error = errno;
-        if (error != ENOMEM) {
-            return catalyst::RESULT(error == ENOENT ? catalyst::STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED
-                : athid_errno_status(error), context, 0x14, 0);
-        }
-        length = 0;
-        if (sysctlbyname("kern.osproductversion", 0, &length, 0, 0) != 0) {
-            return catalyst::RESULT(errno == ENOENT ? catalyst::STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED
-                : athid_errno_status(errno), context, 0x23, 0);
-        }
-        if (length == 0) return catalyst::RESULT(catalyst::STATUS_CODE_ERROR_NOT_FOUND, context, 0x15, 0);
-        if (length > CATALYST_NUINT_MAX) return catalyst::RESULT(catalyst::STATUS_CODE_ERROR_BUFFER_OVERFLOW, context, 0x24, 0);
-        allocated = length;
-        catalyst::RESULT allocation = catmm_alloc(&storage, (catalyst::NUINT) length);
-        if (!catalyst::status_code_is_success(allocation.status)) {
-            return catalyst::RESULT(allocation.status, context, 0x16, allocation.detail);
-        }
-        value = (char*) storage;
-        if (sysctlbyname("kern.osproductversion", value, &length, 0, 0) != 0) {
-            return athid_release(storage, catalyst::RESULT(athid_errno_status(errno), context, 0x17, 0), 0x25, required);
-        }
-    }
-    catalyst::RESULT result;
-    if (length == 0 || length > allocated || value[length - 1] != 0) {
-        result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x18, 0);
-    } else {
-        size_t i = 0;
-        while (i < length - 1 && value[i] != 0) ++i;
-        if (i != length - 1) result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x26, 0);
-        else result = athid_copy(field, value, output, capacity, required);
-    }
-    return athid_release(storage, result, 0x27, required);
-}
-#endif
 
 /* -------------------------------------------------------------------------------------------------
  * System identification
@@ -244,17 +169,9 @@ static CATALYST_RESULT athid_distribution_version(ATHIDLIB_FIELD field, catalyst
 CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, catalyst::UTF8W output,
     catalyst::NUINT capacity, catalyst::NUINT* required) {
     catalyst::CONTEXT_CODE context = (catalyst::CONTEXT_CODE) field;
-#if TARGET_PLATFORM_LINUX
     if (field == ATHIDLIB_FIELD_DISTRIBUTION || field == ATHIDLIB_FIELD_DISTRIBUTION_VERSION) {
         return athid_distribution(field, output, capacity, required);
     }
-#elif TARGET_PLATFORM_DARWIN
-    if (field == ATHIDLIB_FIELD_DISTRIBUTION) return athid_copy(field, "macOS", output, capacity, required);
-    if (field == ATHIDLIB_FIELD_DISTRIBUTION_VERSION) {
-        return athid_distribution_version(field, output, capacity, required);
-    }
-
-#endif
     struct utsname system;
     if (uname(&system) != 0) return catalyst::RESULT(athid_errno_status(errno), context, 0x19, 0);
     switch (field) {
@@ -266,25 +183,13 @@ CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, catalyst::UTF8W output,
 }
 
 ATHIDLIB_SYSTEM athid_system_get_type(void) {
-#if TARGET_PLATFORM_DARWIN
-    return ATHIDLIB_SYSTEM_DARWIN;
-#else
     return ATHIDLIB_SYSTEM_LINUX;
-#endif
 }
 
 ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void) {
-#if TARGET_PLATFORM_DARWIN
-    return ATHIDLIB_DISPLAY_SERVER_QUARTZ;
-#else
-    /* The process environment advertises endpoints, not verified connections.
-     * Prefer Wayland when XWayland also advertises an X11 endpoint. */
-    const char* wayland = getenv("WAYLAND_DISPLAY");
-    const char* socket = getenv("WAYLAND_SOCKET");
-    if ((wayland != 0 && *wayland != 0) || (socket != 0 && *socket != 0))
-        return ATHIDLIB_DISPLAY_SERVER_WAYLAND;
-    const char* display = getenv("DISPLAY");
-    if (display != 0 && *display != 0) return ATHIDLIB_DISPLAY_SERVER_X11;
+    /* Prefer Wayland when XWayland also advertises an X11 endpoint. */
+    if (athid_linux_wayland_is_advertised()) return ATHIDLIB_DISPLAY_SERVER_WAYLAND;
+    if (athid_linux_x11_is_advertised()) return ATHIDLIB_DISPLAY_SERVER_X11;
     const char* session = getenv("XDG_SESSION_TYPE");
     if (session == 0 || *session == 0 || athid_equals(session, "tty"))
         return ATHIDLIB_DISPLAY_SERVER_HEADLESS;
@@ -292,35 +197,12 @@ ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void) {
     if (athid_equals(session, "x11")) return ATHIDLIB_DISPLAY_SERVER_X11;
     if (athid_equals(session, "unspecified")) return ATHIDLIB_DISPLAY_SERVER_UNKNOWN;
     return ATHIDLIB_DISPLAY_SERVER_UNSUPPORTED;
-#endif
 }
 
 ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void) {
-#if TARGET_PLATFORM_DARWIN
-    /* hw.optional.arm64 describes the host even under Rosetta. */
-    int arm64 = 0;
-    size_t size = sizeof(arm64);
-    if (sysctlbyname("hw.optional.arm64", &arm64, &size, 0, 0) == 0) {
-        if (size != sizeof(arm64) || (arm64 != 0 && arm64 != 1))
-            return ATHIDLIB_ARCHITECTURE_UNKNOWN;
-        if (arm64) return ATHIDLIB_ARCHITECTURE_ARM64;
-    } else if (errno != ENOENT) return ATHIDLIB_ARCHITECTURE_UNKNOWN;
-#endif
     struct utsname system;
     if (uname(&system) != 0 || !system.machine[0]) return ATHIDLIB_ARCHITECTURE_UNKNOWN;
-    const char* name = system.machine;
-    /* Translate native uname data at the platform boundary, not public dispatch keys. */
-    if (athid_equals(name, "x86_64") || athid_equals(name, "amd64")) return ATHIDLIB_ARCHITECTURE_X64;
-    if (athid_equals(name, "i386") || athid_equals(name, "i486") ||
-        athid_equals(name, "i586") || athid_equals(name, "i686") ||
-        athid_equals(name, "x86")) return ATHIDLIB_ARCHITECTURE_X86;
-    if (athid_equals(name, "aarch64") || athid_equals(name, "aarch64_be") ||
-        athid_equals(name, "arm64")) return ATHIDLIB_ARCHITECTURE_ARM64;
-    if (athid_equals(name, "arm") || athid_equals(name, "armv5tel") ||
-        athid_equals(name, "armv6l") || athid_equals(name, "armv7l") ||
-        athid_equals(name, "armv7b") || athid_equals(name, "armv8l")) return ATHIDLIB_ARCHITECTURE_ARM;
-    if (athid_equals(name, "unknown")) return ATHIDLIB_ARCHITECTURE_UNKNOWN;
-    return ATHIDLIB_ARCHITECTURE_UNSUPPORTED;
+    return athid_architecture_from_name(system.machine);
 }
 
-#endif /* TARGET_PLATFORM_LINUX || TARGET_PLATFORM_DARWIN */
+#endif /* TARGET_PLATFORM_LINUX */
