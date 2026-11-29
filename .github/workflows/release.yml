@@ -194,21 +194,17 @@ jobs:
           $modules = 'athid'
           cmake --install target/publish --config Release --prefix "${PWD}/package"
           foreach ($module in $modules) {
-            foreach ($kind in 'test', 'perf') {
-              $name = "${kind}_${module}lib$suffix"
-              $program = Join-Path $output $name
-              if (!(Test-Path $program -PathType Leaf)) { throw "Missing $program" }
-              if ($kind -eq 'test') {
-                # Unavailable native facilities are not verification failures.
-                $PSNativeCommandUseErrorActionPreference = $false
-                & $program
-                $code = $LASTEXITCODE
-                $PSNativeCommandUseErrorActionPreference = $true
-                if ($code -notin 0,2) { throw "$name failed: $code" }
-                if ($code -eq 2) { Write-Host "::notice::$name reported unavailable native facilities." }
-              }
-              Copy-Item $program package/
-            }
+            $name = "test_${module}lib$suffix"
+            $program = Join-Path $output $name
+            if (!(Test-Path $program -PathType Leaf)) { throw "Missing $program" }
+            # Unavailable native facilities are not verification failures.
+            $PSNativeCommandUseErrorActionPreference = $false
+            & $program
+            $code = $LASTEXITCODE
+            $PSNativeCommandUseErrorActionPreference = $true
+            if ($code -notin 0,2) { throw "$name failed: $code" }
+            if ($code -eq 2) { Write-Host "::notice::$name reported unavailable native facilities." }
+            Copy-Item $program package/
           }
           $name = "lib-aether-c-$env:RELEASE_TAG-$env:TARGET_VENDOR-$env:TARGET_SYSTEM-$env:TARGET_ARCHITECTURE"
           New-Item -ItemType Directory -Force dist | Out-Null

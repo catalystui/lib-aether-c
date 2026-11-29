@@ -78,7 +78,7 @@ if(CORE_IMPORTED AND (TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN))
     )
 endif()
 
-option(CATALYST_AETHER_BUILD_TESTS "Build Aether's standalone verification and performance programs" ${PROJECT_IS_TOP_LEVEL})
+option(CATALYST_AETHER_BUILD_TESTS "Build Aether's standalone verification programs" ${PROJECT_IS_TOP_LEVEL})
 if(CATALYST_AETHER_BUILD_TESTS)
     define_test_executables(
         STATIC_DEPENDS
@@ -86,9 +86,6 @@ if(CATALYST_AETHER_BUILD_TESTS)
         SHARED_DEPENDS
             athidlib_shared
     )
-    if(TARGET_PLATFORM_WIN32)
-        target_link_libraries(perf_athidlib PRIVATE advapi32)
-    endif()
 endif()
 
 # Install the Aether artifacts using the same runtime/development layout as Core.

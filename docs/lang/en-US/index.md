@@ -87,16 +87,15 @@ Aether exposes `Catalyst::athid_static` and `Catalyst::athid_shared` to CMake so
 
 ## Verification
 
-Run the standalone programs from the configured output directory, using Release for performance measurements:
+Run the standalone verification program from the configured output directory:
 
 ```powershell
 ./test_athidlib
-./perf_athidlib
 ```
 
 ATHIDLIB verifies all seven identification operations, C/C++ parity and text-buffer contracts.
 
-Performance programs compare native C references, the C API and C++ wrappers using the median of three standard clock samples (CPU time on POSIX, elapsed time with MSVC). ATHIDLIB also measures its textual-query backend. Native comparisons are omitted when their preflight results do not match. Verification programs return 0 on success, 1 on failure and 2 when a native facility is unavailable without a verification failure.
+The verification program returns 0 on success, 1 on failure and 2 when a native facility is unavailable without a verification failure.
 
 The compile workflow covers Linux x86/x64, matching Core's runner matrix. Native verification on other systems is manual. Physical MacBook testing has verified system identification.
 
