@@ -10,20 +10,20 @@ define("cmake/CMakeConfig.h" "cmakecfg.h")
 
 # Reuse a parent's Core targets; otherwise select one pinned source revision
 # or an explicitly requested installed package for the entire build.
-option(CATALYST_AETHER_USE_INSTALLED_CORE "Consume an installed CatalystCore package" OFF)
+option(CATALYST_AETHER_USE_INSTALLED_CORE "Consume an installed catalyst-core package" OFF)
 set(CATALYST_CORE_REVISION "79495520f4675ddb167a245b006301319cb1a4a1" CACHE STRING "Core source revision")
 if(NOT TARGET Catalyst::catalyst)
     if(CATALYST_AETHER_USE_INSTALLED_CORE)
-        find_package(CatalystCore 1.0.0 EXACT CONFIG REQUIRED GLOBAL)
+        find_package(catalyst-core 1.0.0 EXACT CONFIG REQUIRED GLOBAL)
     else()
         include(FetchContent)
         FetchContent_Declare(
-            CatalystCore
+            catalyst-core
             GIT_REPOSITORY https://github.com/catalystui/lib-core-c.git
             GIT_TAG "${CATALYST_CORE_REVISION}"
             GIT_SUBMODULES cmake
         )
-        FetchContent_MakeAvailable(CatalystCore)
+        FetchContent_MakeAvailable(catalyst-core)
     endif()
 endif()
 foreach(CORE_TARGET Catalyst::catalyst Catalyst::catmm_static Catalyst::catmm_shared Catalyst::catte_static Catalyst::catte_shared)
@@ -108,5 +108,5 @@ if(CATALYST_AETHER_INSTALL)
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/include/" DESTINATION include
         FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp")
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/NOTICE"
-        DESTINATION share/CatalystAether)
+        DESTINATION share/catalyst-aether)
 endif()

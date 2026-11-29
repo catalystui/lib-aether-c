@@ -72,7 +72,7 @@ The [compile workflow](https://github.com/catalystui/lib-aether-c/actions/workfl
 Aether uses Core's exported CMake targets. Its default build retrieves the pinned source revision using `FetchContent`. For local development, use a Core checkout with its `cmake` submodule initialized:
 
 ```powershell
-cmake --preset aclang17-darwin24.6-arm64 -DFETCHCONTENT_SOURCE_DIR_CATALYSTCORE="../lib-core-c"
+cmake --preset aclang17-darwin24.6-arm64 -DFETCHCONTENT_SOURCE_DIR_CATALYST-CORE="../lib-core-c"
 ```
 
 To use an installed Core package instead, set the installed prefix and select package consumption explicitly:
