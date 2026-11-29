@@ -204,7 +204,6 @@ jobs:
             $PSNativeCommandUseErrorActionPreference = $true
             if ($code -notin 0,2) { throw "$name failed: $code" }
             if ($code -eq 2) { Write-Host "::notice::$name reported unavailable native facilities." }
-            Copy-Item $program package/
           }
           $name = "lib-aether-c-$env:RELEASE_TAG-$env:TARGET_VENDOR-$env:TARGET_SYSTEM-$env:TARGET_ARCHITECTURE"
           New-Item -ItemType Directory -Force dist | Out-Null
