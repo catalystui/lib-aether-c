@@ -14,6 +14,7 @@
 #include <errno.h>
 #if TARGET_PLATFORM_LINUX
 #include <fcntl.h>
+#include <stdlib.h>
 #include <unistd.h>
 #endif
 #if TARGET_PLATFORM_DARWIN
@@ -269,6 +270,28 @@ ATHIDLIB_SYSTEM athid_system_get_type(void) {
     return ATHIDLIB_SYSTEM_DARWIN;
 #else
     return ATHIDLIB_SYSTEM_LINUX;
+#endif
+}
+
+ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void) {
+#if TARGET_PLATFORM_DARWIN
+    return ATHIDLIB_DISPLAY_SERVER_QUARTZ;
+#else
+    /* The process environment advertises endpoints, not verified connections.
+     * Prefer Wayland when XWayland also advertises an X11 endpoint. */
+    const char* wayland = getenv("WAYLAND_DISPLAY");
+    const char* socket = getenv("WAYLAND_SOCKET");
+    if ((wayland != 0 && *wayland != 0) || (socket != 0 && *socket != 0))
+        return ATHIDLIB_DISPLAY_SERVER_WAYLAND;
+    const char* display = getenv("DISPLAY");
+    if (display != 0 && *display != 0) return ATHIDLIB_DISPLAY_SERVER_X11;
+    const char* session = getenv("XDG_SESSION_TYPE");
+    if (session == 0 || *session == 0 || athid_equals(session, "tty"))
+        return ATHIDLIB_DISPLAY_SERVER_HEADLESS;
+    if (athid_equals(session, "wayland")) return ATHIDLIB_DISPLAY_SERVER_WAYLAND;
+    if (athid_equals(session, "x11")) return ATHIDLIB_DISPLAY_SERVER_X11;
+    if (athid_equals(session, "unspecified")) return ATHIDLIB_DISPLAY_SERVER_UNKNOWN;
+    return ATHIDLIB_DISPLAY_SERVER_UNSUPPORTED;
 #endif
 }
 

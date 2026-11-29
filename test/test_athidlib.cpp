@@ -153,6 +153,24 @@ int main() {
     } else if (arch == ATHIDLIB_ARCHITECTURE_UNKNOWN || arch == ATHIDLIB_ARCHITECTURE_UNSUPPORTED) {
         ++unavailable; std::printf("SKIP: native architecture = %02X\n", (unsigned) arch);
     } else std::printf("PASS: native architecture = %02X\n", (unsigned) arch);
+    ATHIDLIB_DISPLAY_SERVER display = athid_system_get_display_server();
+    catalyst::BOOL displayValid = catalyst::FALSE;
+#if TARGET_PLATFORM_WIN32
+    displayValid = display == ATHIDLIB_DISPLAY_SERVER_WIN32;
+#elif TARGET_PLATFORM_DARWIN
+    displayValid = display == ATHIDLIB_DISPLAY_SERVER_QUARTZ;
+#elif TARGET_PLATFORM_LINUX
+    displayValid = display == ATHIDLIB_DISPLAY_SERVER_X11 ||
+        display == ATHIDLIB_DISPLAY_SERVER_WAYLAND ||
+        display == ATHIDLIB_DISPLAY_SERVER_HEADLESS ||
+        display == ATHIDLIB_DISPLAY_SERVER_UNKNOWN ||
+        display == ATHIDLIB_DISPLAY_SERVER_UNSUPPORTED;
+#else
+    displayValid = display == ATHIDLIB_DISPLAY_SERVER_UNKNOWN;
+#endif
+    if (!displayValid || display != catalyst::system_get_display_server() || sizeof(display) != 1) {
+        ++failed; std::printf("FAIL: display server parity / defined value / byte representation\n");
+    } else std::printf("PASS: display server = %02X\n", (unsigned) display);
     for (catalyst::BYTE i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         failed += test_query(cases[i], &unavailable);
     }

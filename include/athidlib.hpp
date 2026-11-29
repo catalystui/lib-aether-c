@@ -11,6 +11,7 @@ namespace catalyst {
 
 typedef ::ATHIDLIB_SYSTEM SYSTEM;
 typedef ::ATHIDLIB_ARCHITECTURE ARCHITECTURE;
+typedef ::ATHIDLIB_DISPLAY_SERVER DISPLAY_SERVER;
 
 inline SYSTEM system_get_type() {
     return ::athid_system_get_type();
@@ -18,6 +19,10 @@ inline SYSTEM system_get_type() {
 
 inline ARCHITECTURE system_get_architecture() {
     return ::athid_system_get_architecture();
+}
+
+inline DISPLAY_SERVER system_get_display_server() {
+    return ::athid_system_get_display_server();
 }
 
 inline RESULT system_get_name(UTF8W output, NUINT capacity, NUINT* required) {

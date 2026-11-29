@@ -13,7 +13,7 @@ Provides native system identification.
 
 Successful output queries return null-terminated UTF-8. The caller owns the destination; capacity and required size include the terminating zero and count code units, not codepoints. A null destination with zero capacity requests only the required size. Otherwise the destination must be writable for the specified capacity, and the required-size pointer must always be writable and non-overlapping. An insufficient destination is unchanged and the required capacity is returned; an unrepresentable extent or other failure sets `required` to zero. No output is valid on other failures. Values may change between invocations; callers may retry after a short-buffer result. No allocation ownership crosses the ABI. Native byte strings are validated as UTF-8 through CATTELIB; Windows UTF-16 code units are translated explicitly to Catalyst's representation and encoded through CATTELIB. Temporary storage normally fits on the stack and grows through CATMMLIB if needed. Cleanup failures replace success or short-buffer results; an earlier failure is retained unless cleanup has greater severity. A cleanup failure after a successful copy may leave bytes in the destination; they are not a valid output on failure.
 
-Availability depends on the native system. The architecture describes the system-reported architecture, which may differ from the executable ABI and may be affected by Linux UTS namespaces or execution personalities. Windows uses `IsWow64Process2` where available and `GetNativeSystemInfo` otherwise; the latter may not distinguish every emulation environment. Darwin queries `hw.optional.arm64` before using `uname().machine`, so the host can be identified under Rosetta. Linux translates native `uname().machine` values at the OS boundary. The unsupported backend returns `UNKNOWN` for both numeric queries and `ERROR_NOT_IMPLEMENTED` for text queries. The compiled system family is returned directly on implemented targets; the current fallback does not identify a known unsupported family. These values are not stable hardware identifiers.
+Availability depends on the native system. The architecture describes the system-reported architecture, which may differ from the executable ABI and may be affected by Linux UTS namespaces or execution personalities. Windows uses `IsWow64Process2` where available and `GetNativeSystemInfo` otherwise; the latter may not distinguish every emulation environment. Darwin queries `hw.optional.arm64` before using `uname().machine`, so the host can be identified under Rosetta. Linux translates native `uname().machine` values at the OS boundary. The unsupported backend returns `UNKNOWN` for all three numeric queries and `ERROR_NOT_IMPLEMENTED` for text queries. The compiled system family is returned directly on implemented targets; the current fallback does not identify a known unsupported family. These values are not stable hardware identifiers.
 
 For Aether-wide requirements, see [Assumptions](../../assumptions/index.md).
 
@@ -23,6 +23,7 @@ For Aether-wide requirements, see [Assumptions](../../assumptions/index.md).
 | --- | --- |
 | [ATHIDLIB_SYSTEM](#athidlib_system) | Byte-backed system family. |
 | [ATHIDLIB_ARCHITECTURE](#athidlib_architecture) | Byte-backed native architecture. |
+| [ATHIDLIB_DISPLAY_SERVER](#athidlib_display_server) | Byte-backed display server identifier. |
 
 | Macro | Meaning |
 | --- | --- |
@@ -37,6 +38,7 @@ For Aether-wide requirements, see [Assumptions](../../assumptions/index.md).
 | [athid_system_get_distribution_version](#athid_system_get_distribution_version) | Retrieve operating system distribution version. |
 | [athid_system_get_architecture](#athid_system_get_architecture) | Retrieve native system architecture. |
 | [athid_system_get_hostname](#athid_system_get_hostname) | Retrieve system hostname. |
+| [athid_system_get_display_server](#athid_system_get_display_server) | Retrieve system display server. |
 
 ## Types
 
@@ -89,6 +91,38 @@ typedef CATALYST_BYTE ATHIDLIB_ARCHITECTURE;
 | `ATHIDLIB_ARCHITECTURE_UNSUPPORTED` | `0xFF` | Identified architecture outside the supported set. |
 
 **C++ equivalent:** `catalyst::ARCHITECTURE`.
+
+### ATHIDLIB_DISPLAY_SERVER
+
+A system display server identifier. The representation is exactly one Catalyst byte; unassigned identifiers are reserved. The constants are not native C enum types.
+
+```c
+typedef CATALYST_BYTE ATHIDLIB_DISPLAY_SERVER;
+
+#define ATHIDLIB_DISPLAY_SERVER_UNKNOWN    0x00
+#define ATHIDLIB_DISPLAY_SERVER_HEADLESS   0x01
+#define ATHIDLIB_DISPLAY_SERVER_WIN16      0x02
+#define ATHIDLIB_DISPLAY_SERVER_WIN32      0x03
+#define ATHIDLIB_DISPLAY_SERVER_TOOLBOX    0x04
+#define ATHIDLIB_DISPLAY_SERVER_QUARTZ     0x05
+#define ATHIDLIB_DISPLAY_SERVER_X11        0x06
+#define ATHIDLIB_DISPLAY_SERVER_WAYLAND    0x07
+#define ATHIDLIB_DISPLAY_SERVER_UNSUPPORTED 0xFF
+```
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `ATHIDLIB_DISPLAY_SERVER_UNKNOWN` | `0x00` | Identification indeterminate or backend unavailable. |
+| `ATHIDLIB_DISPLAY_SERVER_HEADLESS` | `0x01` | No display environment indicated by Linux session hints. |
+| `ATHIDLIB_DISPLAY_SERVER_WIN16` | `0x02` | 16-bit Windows graphical environment. |
+| `ATHIDLIB_DISPLAY_SERVER_WIN32` | `0x03` | Win32 graphical environment. |
+| `ATHIDLIB_DISPLAY_SERVER_TOOLBOX` | `0x04` | Classic Macintosh Toolbox graphical environment. |
+| `ATHIDLIB_DISPLAY_SERVER_QUARTZ` | `0x05` | Darwin Quartz graphical environment. |
+| `ATHIDLIB_DISPLAY_SERVER_X11` | `0x06` | X11 display protocol. |
+| `ATHIDLIB_DISPLAY_SERVER_WAYLAND` | `0x07` | Wayland display protocol. |
+| `ATHIDLIB_DISPLAY_SERVER_UNSUPPORTED` | `0xFF` | Identified session type outside the supported mapping. |
+
+**C++ equivalent:** `catalyst::DISPLAY_SERVER`.
 
 ## Macros
 
@@ -511,3 +545,19 @@ Retrieve the system hostname. Windows retrieves the DNS hostname; POSIX retrieve
 | `0x85057000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_name](#athid_system_get_name)
+
+### athid_system_get_display_server
+
+```c
+ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void);
+```
+
+Retrieve the system display server identifier. Win32 and Darwin targets return `WIN32` and `QUARTZ` respectively from their native platform family; they do not determine whether an interactive session is available. Linux reads the process environment with POSIX `getenv` on each invocation: a nonempty `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` takes priority, followed by a nonempty `DISPLAY`. Otherwise `XDG_SESSION_TYPE` identifies `wayland` or `x11`; absent, empty or `tty` returns `HEADLESS`, `unspecified` returns `UNKNOWN`, and other nonempty session types return `UNSUPPORTED`. The fallback backend returns `UNKNOWN`. `WIN16` and `TOOLBOX` are defined identifiers without native backends in the current build.
+
+Linux detection describes advertised endpoints or session hints, not verified server availability. An XWayland endpoint may coexist with Wayland. A process without environment hints may still be able to connect to a display server. The caller must not modify the process environment concurrently with this query. No graphical library is loaded and no connection is opened.
+
+**Returns:** An [ATHIDLIB_DISPLAY_SERVER](#athidlib_display_server) value.
+
+**C++ equivalent:** `catalyst::system_get_display_server`.
+
+**See Also:** [athid_system_get_type](#athid_system_get_type)

@@ -11,6 +11,10 @@ ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void) {
     return ATHIDLIB_ARCHITECTURE_UNKNOWN;
 }
 
+ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void) {
+    return ATHIDLIB_DISPLAY_SERVER_UNKNOWN;
+}
+
 CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, CATALYST_UTF8W,
     CATALYST_NUINT, CATALYST_NUINT*) {
     return catalyst::RESULT(CATALYST_STATUS_CODE_ERROR_NOT_IMPLEMENTED,

@@ -255,6 +255,10 @@ ATHIDLIB_SYSTEM athid_system_get_type(void) {
     return ATHIDLIB_SYSTEM_WINDOWS;
 }
 
+ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void) {
+    return ATHIDLIB_DISPLAY_SERVER_WIN32;
+}
+
 ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void) {
     typedef BOOL (WINAPI *Wow64Function)(HANDLE, USHORT*, USHORT*);
     HMODULE module = GetModuleHandleW(L"kernel32.dll");

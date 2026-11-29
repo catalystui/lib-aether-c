@@ -41,11 +41,27 @@ typedef CATALYST_BYTE ATHIDLIB_ARCHITECTURE;
 #define ATHIDLIB_ARCHITECTURE_ARM64       0x04
 #define ATHIDLIB_ARCHITECTURE_UNSUPPORTED 0xFF
 
+/** A system display server identifier. UNKNOWN means identification failed; HEADLESS means no display environment was identified on a supported target; UNSUPPORTED means an identified server outside the supported set. */
+typedef CATALYST_BYTE ATHIDLIB_DISPLAY_SERVER;
+
+#define ATHIDLIB_DISPLAY_SERVER_UNKNOWN    0x00
+#define ATHIDLIB_DISPLAY_SERVER_HEADLESS   0x01
+#define ATHIDLIB_DISPLAY_SERVER_WIN16      0x02
+#define ATHIDLIB_DISPLAY_SERVER_WIN32      0x03
+#define ATHIDLIB_DISPLAY_SERVER_TOOLBOX    0x04
+#define ATHIDLIB_DISPLAY_SERVER_QUARTZ     0x05
+#define ATHIDLIB_DISPLAY_SERVER_X11        0x06
+#define ATHIDLIB_DISPLAY_SERVER_WAYLAND    0x07
+#define ATHIDLIB_DISPLAY_SERVER_UNSUPPORTED 0xFF
+
 /** Retrieve the operating system family. */
 ATHIDLIB_API ATHIDLIB_SYSTEM athid_system_get_type(void);
 
 /** Retrieve the native system architecture, not the executing application's architecture. */
 ATHIDLIB_API ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void);
+
+/** Retrieve the system display server from native platform or session information; does not verify connectivity. */
+ATHIDLIB_API ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void);
 
 /* Text queries use caller-owned UTF-8 storage; capacity and required include
  * the terminating zero. Pass output = 0 and capacity = 0 to query the size.
