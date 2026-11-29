@@ -4,7 +4,7 @@ if(PROJECT_IS_TOP_LEVEL)
     set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 endif()
 include("${PROJECT_SOURCE_DIR}/cmake/CMakeInit.cmake" REQUIRED)
-metadata("aether" 1 0 0 "alpha.1" "Shared C ABI contracts for native system functionality relevant to human-computer interaction.")
+metadata("aether" 1 0 0 "beta.1" "Shared C ABI contracts for native system functionality relevant to human-computer interaction.")
 configure("${TARGET_VENDOR}" "${TARGET_SYSTEM}" "${TARGET_ARCHITECTURE}")
 define("cmake/CMakeConfig.h" "cmakecfg.h")
 
@@ -134,4 +134,27 @@ if(CATALYST_AETHER_BUILD_TESTS)
         target_link_libraries(test_athdvlib PRIVATE "-framework CoreGraphics")
         target_link_libraries(perf_athdvlib PRIVATE "-framework CoreGraphics" "-framework CoreFoundation" "-framework IOKit")
     endif()
+endif()
+
+# Install the Aether artifacts using the same runtime/development layout as Core.
+# The publishing workflow also installs the pinned Core dependency.
+option(CATALYST_AETHER_INSTALL "Install Aether libraries and headers" ${PROJECT_IS_TOP_LEVEL})
+if(CATALYST_AETHER_INSTALL)
+    install(TARGETS athidlib_static athidlib_shared athdvlib_static athdvlib_shared
+        RUNTIME DESTINATION .
+        LIBRARY DESTINATION .
+        ARCHIVE DESTINATION lib
+    )
+    if(TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN)
+        foreach(TARGET_NAME athidlib_shared athdvlib_shared)
+            get_target_property(ABI_NAME ${TARGET_NAME} CATALYST_ABI_NAME)
+            get_target_property(LINKER_NAME ${TARGET_NAME} CATALYST_LINKER_NAME)
+            install(FILES "$<TARGET_FILE_DIR:${TARGET_NAME}>/${ABI_NAME}" DESTINATION .)
+            install(FILES "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}/${LINKER_NAME}" DESTINATION lib)
+        endforeach()
+    endif()
+    install(DIRECTORY "${PROJECT_SOURCE_DIR}/include/" DESTINATION include
+        FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp")
+    install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/NOTICE"
+        DESTINATION share/CatalystAether)
 endif()

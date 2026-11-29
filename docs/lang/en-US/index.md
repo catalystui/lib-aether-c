@@ -29,7 +29,7 @@ Aether implements Layer 1: System of the CatalystUI model. It exposes native sys
 Aether exposes shared, operation-oriented native system utilities commonly needed across Catalyst libraries. The operating system implements Layer 1; Aether provides the interface to its facilities rather than modeling the operating system or its device ecosystem. Core supplies foundational operations; Crystal owns windowing, display modes, geometry, scaling and interaction handling. Aether does not emulate unavailable native facilities.
 
 > [!NOTE]
-> Aether is in early development (1.0.0-alpha.1). System identification and native display EDID retrieval are implemented for Windows, macOS, and Linux; EDID availability varies by platform and display. EDID field extraction is platform-independent. API and ABI stability are not yet guaranteed.
+> Aether is in beta development (1.0.0-beta.1). System identification and native display EDID retrieval are implemented for Windows, macOS, and Linux; EDID availability varies by platform and display. EDID field extraction is platform-independent. API and ABI stability are not yet guaranteed.
 
 ## Libraries
 
