@@ -17,20 +17,22 @@
 #undef TRUE
 #undef FALSE
 
+using namespace catalyst;
+
 
 /* -------------------------------------------------------------------------------------------------
  * Native text retrieval
  * ------------------------------------------------------------------------------------------------- */
 
-static catalyst::STATUS_CODE athid_errno_status(int error) {
+static STATUS_CODE athid_errno_status(int error) {
     switch (error) {
         case EACCES:
-        case EPERM: return catalyst::STATUS_CODE_ERROR_ACCESS_DENIED;
-        case ENOENT: return catalyst::STATUS_CODE_ERROR_NOT_FOUND;
-        case ENOSYS: return catalyst::STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED;
-        case EINTR: return catalyst::STATUS_CODE_ERROR_INTERRUPTED;
-        case ENOMEM: return catalyst::STATUS_CODE_ERROR_ALLOCATION_FAILED;
-        default: return catalyst::STATUS_CODE_ERROR_IO_ERROR;
+        case EPERM: return STATUS_CODE_ERROR_ACCESS_DENIED;
+        case ENOENT: return STATUS_CODE_ERROR_NOT_FOUND;
+        case ENOSYS: return STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED;
+        case EINTR: return STATUS_CODE_ERROR_INTERRUPTED;
+        case ENOMEM: return STATUS_CODE_ERROR_ALLOCATION_FAILED;
+        default: return STATUS_CODE_ERROR_IO_ERROR;
     }
 }
 
@@ -38,9 +40,8 @@ static catalyst::STATUS_CODE athid_errno_status(int error) {
  * Darwin distribution identification
  * ------------------------------------------------------------------------------------------------- */
 
-static CATALYST_RESULT athid_distribution_version(ATHIDLIB_FIELD field, catalyst::UTF8W output,
-    catalyst::NUINT capacity, catalyst::NUINT* required) {
-    catalyst::CONTEXT_CODE context = (catalyst::CONTEXT_CODE) field;
+static CATALYST_RESULT athid_distribution_version(ATHIDLIB_FIELD field, UTF8W output, NUINT capacity, NUINT* required) {
+    CONTEXT_CODE context = (CONTEXT_CODE) field;
     char local[128];
     char* value = local;
     CATMMLIB_POINTERW storage = 0;
@@ -49,33 +50,31 @@ static CATALYST_RESULT athid_distribution_version(ATHIDLIB_FIELD field, catalyst
     if (sysctlbyname("kern.osproductversion", value, &length, 0, 0) != 0) {
         int error = errno;
         if (error != ENOMEM) {
-            return catalyst::RESULT(error == ENOENT ? catalyst::STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED
-                : athid_errno_status(error), context, 0x14, 0);
+            return RESULT(error == ENOENT ? STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED : athid_errno_status(error), context, 0x14, 0);
         }
         length = 0;
         if (sysctlbyname("kern.osproductversion", 0, &length, 0, 0) != 0) {
-            return catalyst::RESULT(errno == ENOENT ? catalyst::STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED
-                : athid_errno_status(errno), context, 0x23, 0);
+            return RESULT(errno == ENOENT ? STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED : athid_errno_status(errno), context, 0x23, 0);
         }
-        if (length == 0) return catalyst::RESULT(catalyst::STATUS_CODE_ERROR_NOT_FOUND, context, 0x15, 0);
-        if (length > CATALYST_NUINT_MAX) return catalyst::RESULT(catalyst::STATUS_CODE_ERROR_BUFFER_OVERFLOW, context, 0x24, 0);
+        if (length == 0) return RESULT(STATUS_CODE_ERROR_NOT_FOUND, context, 0x15, 0);
+        if (length > CATALYST_NUINT_MAX) return RESULT(STATUS_CODE_ERROR_BUFFER_OVERFLOW, context, 0x24, 0);
         allocated = length;
-        catalyst::RESULT allocation = catmm_alloc(&storage, (catalyst::NUINT) length);
-        if (!catalyst::status_code_is_success(allocation.status)) {
-            return catalyst::RESULT(allocation.status, context, 0x16, allocation.detail);
+        RESULT allocation = catmm_alloc(&storage, (NUINT) length);
+        if (!status_code_is_success(allocation.status)) {
+            return RESULT(allocation.status, context, 0x16, allocation.detail);
         }
         value = (char*) storage;
         if (sysctlbyname("kern.osproductversion", value, &length, 0, 0) != 0) {
-            return athid_release(storage, catalyst::RESULT(athid_errno_status(errno), context, 0x17, 0), 0x25, required);
+            return athid_release(storage, RESULT(athid_errno_status(errno), context, 0x17, 0), 0x25, required);
         }
     }
-    catalyst::RESULT result;
+    RESULT result;
     if (length == 0 || length > allocated || value[length - 1] != 0) {
-        result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x18, 0);
+        result = RESULT(STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x18, 0);
     } else {
         size_t i = 0;
         while (i < length - 1 && value[i] != 0) ++i;
-        if (i != length - 1) result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x26, 0);
+        if (i != length - 1) result = RESULT(STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x26, 0);
         else result = athid_copy(field, value, output, capacity, required);
     }
     return athid_release(storage, result, 0x27, required);
@@ -85,20 +84,19 @@ static CATALYST_RESULT athid_distribution_version(ATHIDLIB_FIELD field, catalyst
  * System identification
  * ------------------------------------------------------------------------------------------------- */
 
-CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, catalyst::UTF8W output,
-    catalyst::NUINT capacity, catalyst::NUINT* required) {
-    catalyst::CONTEXT_CODE context = (catalyst::CONTEXT_CODE) field;
+CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, UTF8W output, NUINT capacity, NUINT* required) {
+    CONTEXT_CODE context = (CONTEXT_CODE) field;
     if (field == ATHIDLIB_FIELD_DISTRIBUTION) return athid_copy(field, "macOS", output, capacity, required);
     if (field == ATHIDLIB_FIELD_DISTRIBUTION_VERSION) {
         return athid_distribution_version(field, output, capacity, required);
     }
     struct utsname system;
-    if (uname(&system) != 0) return catalyst::RESULT(athid_errno_status(errno), context, 0x19, 0);
+    if (uname(&system) != 0) return RESULT(athid_errno_status(errno), context, 0x19, 0);
     switch (field) {
         case ATHIDLIB_FIELD_NAME: return athid_copy(field, system.sysname, output, capacity, required);
         case ATHIDLIB_FIELD_VERSION: return athid_copy(field, system.release, output, capacity, required);
         case ATHIDLIB_FIELD_HOSTNAME: return athid_copy(field, system.nodename, output, capacity, required);
-        default: return catalyst::RESULT(catalyst::STATUS_CODE_FATAL_INVARIANT_VIOLATION, context, 0x1A, 0);
+        default: return RESULT(STATUS_CODE_FATAL_INVARIANT_VIOLATION, context, 0x1A, 0);
     }
 }
 

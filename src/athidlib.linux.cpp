@@ -14,20 +14,22 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+using namespace catalyst;
+
 
 /* -------------------------------------------------------------------------------------------------
  * Native text retrieval
  * ------------------------------------------------------------------------------------------------- */
 
-static catalyst::STATUS_CODE athid_errno_status(int error) {
+static STATUS_CODE athid_errno_status(int error) {
     switch (error) {
         case EACCES:
-        case EPERM: return catalyst::STATUS_CODE_ERROR_ACCESS_DENIED;
-        case ENOENT: return catalyst::STATUS_CODE_ERROR_NOT_FOUND;
-        case ENOSYS: return catalyst::STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED;
-        case EINTR: return catalyst::STATUS_CODE_ERROR_INTERRUPTED;
-        case ENOMEM: return catalyst::STATUS_CODE_ERROR_ALLOCATION_FAILED;
-        default: return catalyst::STATUS_CODE_ERROR_IO_ERROR;
+        case EPERM: return STATUS_CODE_ERROR_ACCESS_DENIED;
+        case ENOENT: return STATUS_CODE_ERROR_NOT_FOUND;
+        case ENOSYS: return STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED;
+        case EINTR: return STATUS_CODE_ERROR_INTERRUPTED;
+        case ENOMEM: return STATUS_CODE_ERROR_ALLOCATION_FAILED;
+        default: return STATUS_CODE_ERROR_IO_ERROR;
     }
 }
 
@@ -37,16 +39,16 @@ static catalyst::STATUS_CODE athid_errno_status(int error) {
 
 /* Decode one os-release assignment in place. Never execute the file or expand
  * variables. Quoted and escaped shell characters are treated as data. */
-static catalyst::BOOL athid_os_release_value(char* value) {
+static BOOL athid_os_release_value(char* value) {
     char* source = value;
     char* destination = value;
     char quote = 0;
-    catalyst::BOOL closed = catalyst::FALSE;
+    BOOL closed = FALSE;
     if (*source == '\'' || *source == '"') quote = *source++;
     while (*source != 0) {
         char character = *source++;
         if (quote != 0 && character == quote) {
-            closed = catalyst::TRUE;
+            closed = TRUE;
             break;
         }
         if (quote == 0 && (character == ' ' || character == '\t')) {
@@ -54,7 +56,7 @@ static catalyst::BOOL athid_os_release_value(char* value) {
             break;
         }
         if (quote != '\'' && character == '\\') {
-            if (*source == 0) return catalyst::FALSE;
+            if (*source == 0) return FALSE;
             if (quote == '"' && *source != '"' && *source != '\\' &&
                 *source != '$' && *source != '\x60') {
                 *destination++ = character;
@@ -62,100 +64,99 @@ static catalyst::BOOL athid_os_release_value(char* value) {
             }
             character = *source++;
         } else if (quote != '\'' && (character == '$' || character == '\x60')) {
-            return catalyst::FALSE;
+            return FALSE;
         } else if (quote == 0 && (character == '\'' || character == '"')) {
-            return catalyst::FALSE;
+            return FALSE;
         }
         *destination++ = character;
     }
-    if (quote != 0 && !closed) return catalyst::FALSE;
+    if (quote != 0 && !closed) return FALSE;
     if (*source != 0) {
-        if (*source != ' ' && *source != '\t') return catalyst::FALSE;
+        if (*source != ' ' && *source != '\t') return FALSE;
         while (*source == ' ' || *source == '\t') ++source;
-        if (*source != 0 && *source != '#') return catalyst::FALSE;
+        if (*source != 0 && *source != '#') return FALSE;
     }
     *destination = 0;
-    return catalyst::TRUE;
+    return TRUE;
 }
 
-static CATALYST_RESULT athid_distribution(ATHIDLIB_FIELD field, catalyst::UTF8W output,
-    catalyst::NUINT capacity, catalyst::NUINT* required) {
-    catalyst::CONTEXT_CODE context = (catalyst::CONTEXT_CODE) field;
+static CATALYST_RESULT athid_distribution(ATHIDLIB_FIELD field, UTF8W output, NUINT capacity, NUINT* required) {
+    CONTEXT_CODE context = (CONTEXT_CODE) field;
     int file = open("/etc/os-release", O_RDONLY);
     if (file < 0 && errno == ENOENT) file = open("/usr/lib/os-release", O_RDONLY);
-    if (file < 0) return catalyst::RESULT(athid_errno_status(errno), context, 0x10, 0);
+    if (file < 0) return RESULT(athid_errno_status(errno), context, 0x10, 0);
 
     /* Most os-release files fit on the stack; larger files grow through Core. */
     char local[4096];
     CATMMLIB_POINTERW storage = 0;
     char* data = local;
-    catalyst::NUINT extent = (catalyst::NUINT) sizeof(local);
-    catalyst::NUINT length = 0;
-    catalyst::RESULT result(catalyst::STATUS_CODE_SUCCESS, context, 0x01, 0);
+    NUINT extent = (NUINT) sizeof(local);
+    NUINT length = 0;
+    RESULT result(STATUS_CODE_SUCCESS, context, 0x01, 0);
     for (;;) {
-        if (length == extent - (catalyst::NUINT) 1) {
+        if (length == extent - (NUINT) 1) {
             if (extent == CATALYST_NUINT_MAX) {
-                result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_BUFFER_OVERFLOW, context, 0x1D, 0);
+                result = RESULT(STATUS_CODE_ERROR_BUFFER_OVERFLOW, context, 0x1D, 0);
                 break;
             }
-            catalyst::NUINT next = extent > CATALYST_NUINT_MAX / (catalyst::NUINT) 2
-                ? CATALYST_NUINT_MAX : extent * (catalyst::NUINT) 2;
-            catalyst::BOOL first = storage == 0 ? catalyst::TRUE : catalyst::FALSE;
-            catalyst::RESULT grown = catmm_realloc(&storage, next);
-            if (!catalyst::status_code_is_success(grown.status)) {
-                result = catalyst::RESULT(grown.status, context, 0x1E, grown.detail);
+            NUINT next = extent > CATALYST_NUINT_MAX / (NUINT) 2
+                ? CATALYST_NUINT_MAX : extent * (NUINT) 2;
+            BOOL first = storage == 0 ? TRUE : FALSE;
+            RESULT grown = catmm_realloc(&storage, next);
+            if (!status_code_is_success(grown.status)) {
+                result = RESULT(grown.status, context, 0x1E, grown.detail);
                 break;
             }
             if (first) catmm_copy(storage, local, length);
             data = (char*) storage;
             extent = next;
         }
-        catalyst::NUINT available = extent - length - (catalyst::NUINT) 1;
+        NUINT available = extent - length - (NUINT) 1;
         /* Bound a native read to a small representable count. */
-        if (available > (catalyst::NUINT) sizeof(local)) available = (catalyst::NUINT) sizeof(local);
+        if (available > (NUINT) sizeof(local)) available = (NUINT) sizeof(local);
         ssize_t count = read(file, data + length, (size_t) available);
         if (count < 0) {
-            result = catalyst::RESULT(athid_errno_status(errno), context, 0x11, 0);
+            result = RESULT(athid_errno_status(errno), context, 0x11, 0);
             break;
         }
         if (count == 0) break;
-        length += (catalyst::NUINT) count;
+        length += (NUINT) count;
     }
-    if (close(file) != 0 && catalyst::status_code_is_success(result.status)) {
-        result = catalyst::RESULT(athid_errno_status(errno), context, 0x12, 0);
+    if (close(file) != 0 && status_code_is_success(result.status)) {
+        result = RESULT(athid_errno_status(errno), context, 0x12, 0);
     }
-    if (catalyst::status_code_is_success(result.status)) {
+    if (status_code_is_success(result.status)) {
         data[length] = 0;
         const char* key = field == ATHIDLIB_FIELD_DISTRIBUTION ? "NAME" : "VERSION_ID";
-        catalyst::NUINT keyLength = field == ATHIDLIB_FIELD_DISTRIBUTION ? (catalyst::NUINT) 4 : (catalyst::NUINT) 10;
+        NUINT keyLength = field == ATHIDLIB_FIELD_DISTRIBUTION ? (NUINT) 4 : (NUINT) 10;
         char* found = 0;
-        catalyst::NUINT begin = 0;
+        NUINT begin = 0;
         while (begin < length) {
-            catalyst::NUINT end = begin;
+            NUINT end = begin;
             while (end < length && data[end] != '\n') {
                 if (data[end] == 0) {
-                    result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x20, 0);
+                    result = RESULT(STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x20, 0);
                     break;
                 }
                 ++end;
             }
-            if (!catalyst::status_code_is_success(result.status)) break;
-            catalyst::NUINT next = end < length ? end + (catalyst::NUINT) 1 : end;
-            while (end > begin && data[end - (catalyst::NUINT) 1] == '\r') --end;
+            if (!status_code_is_success(result.status)) break;
+            NUINT next = end < length ? end + (NUINT) 1 : end;
+            while (end > begin && data[end - (NUINT) 1] == '\r') --end;
             data[end] = 0;
             if (end - begin > keyLength && data[begin + keyLength] == '=' &&
                 catmm_compare(data + begin, key, keyLength) == 0) {
-                char* value = data + begin + keyLength + (catalyst::NUINT) 1;
+                char* value = data + begin + keyLength + (NUINT) 1;
                 if (!athid_os_release_value(value)) {
-                    result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x21, 0);
+                    result = RESULT(STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x21, 0);
                     break;
                 }
                 found = value; /* Last assignment wins. */
             }
             begin = next;
         }
-        if (catalyst::status_code_is_success(result.status)) {
-            if (found == 0) result = catalyst::RESULT(catalyst::STATUS_CODE_ERROR_NOT_FOUND, context, 0x13, 0);
+        if (status_code_is_success(result.status)) {
+            if (found == 0) result = RESULT(STATUS_CODE_ERROR_NOT_FOUND, context, 0x13, 0);
             else result = athid_copy(field, found, output, capacity, required);
         }
     }
@@ -166,19 +167,18 @@ static CATALYST_RESULT athid_distribution(ATHIDLIB_FIELD field, catalyst::UTF8W 
  * System identification
  * ------------------------------------------------------------------------------------------------- */
 
-CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, catalyst::UTF8W output,
-    catalyst::NUINT capacity, catalyst::NUINT* required) {
-    catalyst::CONTEXT_CODE context = (catalyst::CONTEXT_CODE) field;
+CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, UTF8W output, NUINT capacity, NUINT* required) {
+    CONTEXT_CODE context = (CONTEXT_CODE) field;
     if (field == ATHIDLIB_FIELD_DISTRIBUTION || field == ATHIDLIB_FIELD_DISTRIBUTION_VERSION) {
         return athid_distribution(field, output, capacity, required);
     }
     struct utsname system;
-    if (uname(&system) != 0) return catalyst::RESULT(athid_errno_status(errno), context, 0x19, 0);
+    if (uname(&system) != 0) return RESULT(athid_errno_status(errno), context, 0x19, 0);
     switch (field) {
         case ATHIDLIB_FIELD_NAME: return athid_copy(field, system.sysname, output, capacity, required);
         case ATHIDLIB_FIELD_VERSION: return athid_copy(field, system.release, output, capacity, required);
         case ATHIDLIB_FIELD_HOSTNAME: return athid_copy(field, system.nodename, output, capacity, required);
-        default: return catalyst::RESULT(catalyst::STATUS_CODE_FATAL_INVARIANT_VIOLATION, context, 0x1A, 0);
+        default: return RESULT(STATUS_CODE_FATAL_INVARIANT_VIOLATION, context, 0x1A, 0);
     }
 }
 

@@ -26,7 +26,7 @@
 
 Aether provides shared access to Layer 1: System of the CatalystUI model. It exposes native system facilities through portable C contracts built upon [FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/) and Core's foundational representations.
 
-Aether exposes shared, operation-oriented native system utilities commonly needed across Catalyst libraries. The operating system implements Layer 1; Aether provides the interface to its facilities rather than modeling the operating system or its device ecosystem. Core supplies foundational operations; Crystal owns display identification and interpretation, windowing, display modes, geometry, scaling and interaction handling. Aether does not emulate unavailable native facilities.
+Aether exposes shared, operation-oriented native system utilities commonly needed across Catalyst libraries. The operating system implements Layer 1; Aether provides the interface to its facilities rather than modeling the operating system or its device ecosystem. Core supplies foundational operations; Crystal owns display device discovery and interpretation, windowing, display modes, geometry, scaling and interaction handling. Aether does not emulate unavailable native facilities.
 
 > [!NOTE]
 > Aether is in beta development (1.0.0-beta.1). System identification is implemented for Windows, macOS, and Linux; individual native values may be unavailable. API and ABI stability are not yet guaranteed.
@@ -39,7 +39,7 @@ Aether exposes shared, operation-oriented native system utilities commonly neede
 
 **[ATHIDLIB](api-reference/athidlib/index.md)**
 
-<p style="margin:0 0 0.85rem;max-width:20rem;">Identify the operating system, distribution, architecture, and hostname.</p>
+<p style="margin:0 0 0.85rem;max-width:20rem;">Identify the operating system, distribution, architecture, display server, and hostname.</p>
 <small style="opacity:0.8;margin-top:auto;">Link: <code>athid</code></small>
 </div>
 </div>
@@ -93,7 +93,7 @@ Run the standalone verification program from the configured output directory:
 ./test_athidlib
 ```
 
-ATHIDLIB verifies all seven identification operations, C/C++ parity and text-buffer contracts.
+ATHIDLIB verifies all eight identification operations, C/C++ parity and text-buffer contracts.
 
 The verification program returns 0 on success, 1 on failure and 2 when a native facility is unavailable without a verification failure.
 

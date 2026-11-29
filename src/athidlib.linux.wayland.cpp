@@ -4,13 +4,16 @@
 #include "cmakecfg.h"
 #if TARGET_PLATFORM_LINUX
 #include "athidlib.internal.linux.hpp"
+#include "catalyst.hpp"
 #include <stdlib.h>
 
-CATALYST_BOOL athid_linux_wayland_is_advertised(void) {
+using namespace catalyst;
+
+BOOL athid_linux_wayland_is_advertised(void) {
     const char* wayland = getenv("WAYLAND_DISPLAY");
     const char* socket = getenv("WAYLAND_SOCKET");
     return (wayland != 0 && *wayland != 0) || (socket != 0 && *socket != 0)
-        ? CATALYST_TRUE : CATALYST_FALSE;
+        ? TRUE : FALSE;
 }
 
 #endif /* TARGET_PLATFORM_LINUX */
