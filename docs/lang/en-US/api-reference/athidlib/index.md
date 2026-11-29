@@ -152,7 +152,7 @@ Retrieve the operating system name. Windows reports `Windows NT`; POSIX uses `un
 | `0x00014100` | `SUCCESS` | Size query (Windows) | — |
 | `0x00014200` | `SUCCESS` | Copy output (Windows) | — |
 | `0x90014300` | `ERROR_BUFFER_OVERFLOW`: insufficient capacity; required returned | Check capacity (Windows) | — |
-| `0x85010100` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
+| `0x85017000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_version](#athid_system_get_version)
 
@@ -203,7 +203,7 @@ Retrieve the operating system version. Windows retrieves the running NT major, m
 | `0x89025000` | `ERROR_INTERRUPTED` | Query NT version (Windows) | — |
 | `0x91025000` | `ERROR_ALLOCATION_FAILED` | Query NT version (Windows) | — |
 | `0xA0025000` | `ERROR_IO_ERROR` | Query NT version (Windows) | — |
-| `0x85020100` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
+| `0x85027000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_distribution_version](#athid_system_get_distribution_version)
 
@@ -300,7 +300,7 @@ Retrieve the operating system distribution name. Windows uses `ProductName` (cor
 | `0x83035700` | `ERROR_MALFORMED_INPUT`: invalid returned registry extent or type | Validate retrieved registry value (Windows) | — |
 | `0x83035F00` | `ERROR_MALFORMED_INPUT`: embedded terminator | Validate registry terminator (Windows) | — |
 | `0x82036000` | `ERROR_INVALID_STATE` | Release registry storage (Windows) | — |
-| `0x85030100` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
+| `0x85037000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_distribution_version](#athid_system_get_distribution_version)
 
@@ -423,7 +423,7 @@ Retrieve the operating system distribution version. Windows uses `DisplayVersion
 | `0x83045700` | `ERROR_MALFORMED_INPUT`: invalid returned registry extent or type | Validate retrieved registry value (Windows) | — |
 | `0x83045F00` | `ERROR_MALFORMED_INPUT`: embedded terminator | Validate registry terminator (Windows) | — |
 | `0x82046000` | `ERROR_INVALID_STATE` | Release registry storage (Windows) | — |
-| `0x85040100` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
+| `0x85047000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_distribution](#athid_system_get_distribution)
 
@@ -508,6 +508,6 @@ Retrieve the system hostname. Windows retrieves the DNS hostname; POSIX retrieve
 | `0x83056300` | `ERROR_MALFORMED_INPUT`: invalid extent or terminator | Validate allocated hostname (Windows) | — |
 | `0x83056400` | `ERROR_MALFORMED_INPUT`: embedded zero | Validate stack hostname (Windows) | — |
 | `0x83056500` | `ERROR_MALFORMED_INPUT`: embedded zero | Validate allocated hostname (Windows) | — |
-| `0x85050100` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
+| `0x85057000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_name](#athid_system_get_name)

@@ -101,11 +101,21 @@ static void check_field(const CATALYST_BYTE* edid, EdidProcedure c, EdidProcedur
     c(edid, a + 1);
     cpp(edid, b + 1);
     size_t length = std::strlen(expected) + 1;
-    check(length <= capacity && std::memcmp(a + 1, expected, length) == 0 &&
+    bool ok = length <= capacity && std::memcmp(a + 1, expected, length) == 0 &&
         std::memcmp(b + 1, expected, length) == 0 &&
         a[0] == 0xA5 && b[0] == 0xA5 &&
         unchanged(a + 1 + capacity, sizeof(a) - 1 - capacity) &&
-        unchanged(b + 1 + capacity, sizeof(b) - 1 - capacity), label);
+        unchanged(b + 1 + capacity, sizeof(b) - 1 - capacity);
+    check(ok, label);
+    if (!ok) {
+        std::printf("  EDID bytes 8 and 9: %02X %02X; expected: %s\n", (unsigned) edid[8], (unsigned) edid[9], expected);
+        std::printf("  C / C++ output bytes:");
+        for (size_t i = 0; i < capacity; ++i)
+            std::printf(" %02X/%02X", (unsigned) a[i + 1], (unsigned) b[i + 1]);
+        std::printf("\n");
+        std::printf("  Guards: %02X/%02X before; %02X/%02X after\n",
+            (unsigned) a[0], (unsigned) b[0], (unsigned) a[capacity + 1], (unsigned) b[capacity + 1]);
+    }
 }
 
 static void descriptor(const CATALYST_BYTE* edid, const char* expected, const char* label) {
@@ -168,12 +178,16 @@ static void test_edid_fields() {
             unsigned packed = (letters[0] << 10) | (letters[1] << 5) | letters[2];
             edid[8] = (CATALYST_BYTE) (packed >> 8);
             edid[9] = (CATALYST_BYTE) packed;
-            char expected[4] = {'A', 'M', 'Z', 0};
-            if (code >= 1 && code <= 26) expected[position] = (char) ('A' + code - 1);
-            else expected[0] = 0;
+            char expected[4] = {0, 0, 0, 0};
+            if (code >= 1 && code <= 26) {
+                for (unsigned j = 0; j < 3; ++j)
+                    expected[j] = (char) (0x40 + letters[j]);
+            }
             manufacturer(edid, expected, "manufacturer letter range / bit extraction");
         }
     }
+    edid[8] = 0x90; edid[9] = 0xAC;
+    manufacturer(edid, "DEL", "unused high bit does not affect manufacturer letters");
 }
 
 int main(int argc, char** argv) {
@@ -191,10 +205,17 @@ int main(int argc, char** argv) {
     CATALYST_NUINT required = 7;
     CATALYST_RESULT r = athdv_display_get_edid(&malformed, 0, guard, sizeof(guard), &required);
 #if TARGET_PLATFORM_WIN32 || TARGET_PLATFORM_DARWIN || TARGET_PLATFORM_LINUX
-    check(matches(r, CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT, 0x10) && required == 0 &&
+#if TARGET_PLATFORM_WIN32
+    const CATALYST_BYTE malformed_operation = 0x30;
+#elif TARGET_PLATFORM_DARWIN
+    const CATALYST_BYTE malformed_operation = 0x50;
+#else
+    const CATALYST_BYTE malformed_operation = 0x10;
+#endif
+    check(matches(r, CATALYST_STATUS_CODE_ERROR_MALFORMED_INPUT, malformed_operation) && required == 0 &&
         unchanged(guard, sizeof(guard)), "malformed native representation preserves output");
 #else
-    check(matches(r, CATALYST_STATUS_CODE_ERROR_NOT_IMPLEMENTED, 1) && required == 0 &&
+    check(matches(r, CATALYST_STATUS_CODE_ERROR_NOT_IMPLEMENTED, 0x70) && required == 0 &&
         unchanged(guard, sizeof(guard)), "unimplemented target preserves output");
 #endif
     DisplayFixture display;

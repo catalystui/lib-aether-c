@@ -93,7 +93,7 @@ Here `point` is a caller-supplied Win32 `POINT` and the native declarations are 
 
 **Results:**
 
-Operation codes for platform-dependent acquisition are interpreted in the context of the selected backend. Native error mappings use Catalyst status codes; propagated Core details are retained. Only the shared capacity-check result `0x90010300` reports an insufficient destination and a nonzero required size.
+Native acquisition uses distinct operation codes for Linux, Windows, macOS and the unimplemented backend. Native error mappings use Catalyst status codes; propagated Core details are retained. Only the shared capacity-check result `0x90010300` reports an insufficient destination and a nonzero required size.
 
 | Result | Status | Operation | Detail |
 | --- | --- | --- | --- |
@@ -101,8 +101,10 @@ Operation codes for platform-dependent acquisition are interpreted in the contex
 | `0x00010200` | `SUCCESS` | Size query | — |
 | `0x90010300` | `ERROR_BUFFER_OVERFLOW`: Insufficient capacity; required returned | Check destination capacity | — |
 | `0x00010400` | `SUCCESS` | Copy EDID bytes | — |
-| `0x85010100` | `ERROR_NOT_IMPLEMENTED` | No native acquisition backend | — |
-| `0x83011000` | `ERROR_MALFORMED_INPUT`: Incorrect handle extent or empty/unterminated connector path | Validate native representation (Windows/macOS/Linux) | — |
+| `0x85017000` | `ERROR_NOT_IMPLEMENTED` | No native acquisition backend | — |
+| `0x83013000` | `ERROR_MALFORMED_INPUT`: Incorrect handle extent | Validate native representation (Windows) | — |
+| `0x83015000` | `ERROR_MALFORMED_INPUT`: Incorrect display ID extent | Validate native representation (macOS) | — |
+| `0x83011000` | `ERROR_MALFORMED_INPUT`: Empty or unterminated connector path | Validate native representation (Linux) | — |
 | `0x83011100` | `ERROR_MALFORMED_INPUT`: Embedded zero | Validate connector path (Linux) | — |
 | `0x83011206` | `ERROR_MALFORMED_INPUT` | Validate connector UTF-8 (Linux) | CATTELIB decoder operation `0x06` (Missing continuation byte in a two-byte sequence) |
 | `0x83011207` | `ERROR_MALFORMED_INPUT` | Validate connector UTF-8 (Linux) | CATTELIB decoder operation `0x07` (Invalid continuation byte in a two-byte sequence) |
@@ -121,77 +123,97 @@ Operation codes for platform-dependent acquisition are interpreted in the contex
 | `0x90011300` | `ERROR_BUFFER_OVERFLOW`: Path exceeds native extent | Construct EDID attribute path (Linux) | — |
 | `0x84011400` | `ERROR_ACCESS_DENIED` | Open EDID attribute (Linux) | — |
 | `0x86011400` | `ERROR_SYSTEM_NOT_SUPPORTED` | Open EDID attribute (Linux) | — |
-| `0x88011400` | `ERROR_NOT_FOUND` | Open EDID attribute (Linux); Match active monitor interface (Windows): No active interface | — |
+| `0x88011400` | `ERROR_NOT_FOUND` | Open EDID attribute (Linux) | — |
+| `0x88013400` | `ERROR_NOT_FOUND` | Match active monitor interface (Windows): No active interface | — |
 | `0x89011400` | `ERROR_INTERRUPTED` | Open EDID attribute (Linux) | — |
 | `0x91011400` | `ERROR_ALLOCATION_FAILED` | Open EDID attribute (Linux) | — |
 | `0xA0011400` | `ERROR_IO_ERROR` | Open EDID attribute (Linux) | — |
-| `0x84011500` | `ERROR_ACCESS_DENIED` | Read EDID attribute (Linux); Create device information list (Windows); Allocate online display list (macOS) | — |
-| `0x86011500` | `ERROR_SYSTEM_NOT_SUPPORTED` | Read EDID attribute (Linux); Create device information list (Windows); Allocate online display list (macOS) | — |
-| `0x88011500` | `ERROR_NOT_FOUND` | Read EDID attribute (Linux); Create device information list (Windows) | — |
-| `0x89011500` | `ERROR_INTERRUPTED` | Read EDID attribute (Linux); Create device information list (Windows) | — |
-| `0x91011500` | `ERROR_ALLOCATION_FAILED` | Read EDID attribute (Linux); Create device information list (Windows); Allocate online display list (macOS) | — |
-| `0xA0011500` | `ERROR_IO_ERROR` | Read EDID attribute (Linux); Create device information list (Windows) | — |
-| `0x84011600` | `ERROR_ACCESS_DENIED` | Close EDID attribute (Linux); Release online display list (macOS) | — |
+| `0x84011500` | `ERROR_ACCESS_DENIED` | Read EDID attribute (Linux) | — |
+| `0x84013500` | `ERROR_ACCESS_DENIED` | Create device information list (Windows) | — |
+| `0x84015500` | `ERROR_ACCESS_DENIED` | Allocate online display list (macOS) | — |
+| `0x86011500` | `ERROR_SYSTEM_NOT_SUPPORTED` | Read EDID attribute (Linux) | — |
+| `0x86013500` | `ERROR_SYSTEM_NOT_SUPPORTED` | Create device information list (Windows) | — |
+| `0x86015500` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate online display list (macOS) | — |
+| `0x88011500` | `ERROR_NOT_FOUND` | Read EDID attribute (Linux) | — |
+| `0x88013500` | `ERROR_NOT_FOUND` | Create device information list (Windows) | — |
+| `0x89011500` | `ERROR_INTERRUPTED` | Read EDID attribute (Linux) | — |
+| `0x89013500` | `ERROR_INTERRUPTED` | Create device information list (Windows) | — |
+| `0x91011500` | `ERROR_ALLOCATION_FAILED` | Read EDID attribute (Linux) | — |
+| `0x91013500` | `ERROR_ALLOCATION_FAILED` | Create device information list (Windows) | — |
+| `0x91015500` | `ERROR_ALLOCATION_FAILED` | Allocate online display list (macOS) | — |
+| `0xA0011500` | `ERROR_IO_ERROR` | Read EDID attribute (Linux) | — |
+| `0xA0013500` | `ERROR_IO_ERROR` | Create device information list (Windows) | — |
+| `0x84011600` | `ERROR_ACCESS_DENIED` | Close EDID attribute (Linux) | — |
+| `0x84015600` | `ERROR_ACCESS_DENIED` | Release online display list (macOS) | — |
 | `0x86011600` | `ERROR_SYSTEM_NOT_SUPPORTED` | Close EDID attribute (Linux) | — |
 | `0x88011600` | `ERROR_NOT_FOUND` | Close EDID attribute (Linux) | — |
 | `0x89011600` | `ERROR_INTERRUPTED` | Close EDID attribute (Linux) | — |
 | `0x91011600` | `ERROR_ALLOCATION_FAILED` | Close EDID attribute (Linux) | — |
 | `0xA0011600` | `ERROR_IO_ERROR` | Close EDID attribute (Linux) | — |
 | `0x83011700` | `ERROR_MALFORMED_INPUT`: More than 32768 bytes | Check EDID data extent (Linux) | — |
-| `0x88011100` | `ERROR_NOT_FOUND`: Null handle or offline display | Check display handle (Windows/macOS) | — |
-| `0x84011200` | `ERROR_ACCESS_DENIED` | Retrieve monitor information (Windows) | — |
-| `0x86011200` | `ERROR_SYSTEM_NOT_SUPPORTED` | Retrieve monitor information (Windows) | — |
-| `0x88011200` | `ERROR_NOT_FOUND` | Retrieve monitor information (Windows); Retrieve display vendor (macOS): No vendor identifier | — |
-| `0x89011200` | `ERROR_INTERRUPTED` | Retrieve monitor information (Windows) | — |
-| `0x91011200` | `ERROR_ALLOCATION_FAILED` | Retrieve monitor information (Windows) | — |
-| `0xA0011200` | `ERROR_IO_ERROR` | Retrieve monitor information (Windows) | — |
-| `0x82011300` | `ERROR_INVALID_STATE`: Multiple active interfaces | Match active monitor interface (Windows) | — |
-| `0x84011700` | `ERROR_ACCESS_DENIED` | Open device interface (Windows) | — |
-| `0x86011700` | `ERROR_SYSTEM_NOT_SUPPORTED` | Open device interface (Windows) | — |
-| `0x88011700` | `ERROR_NOT_FOUND` | Open device interface (Windows); Validate online display association (macOS): Display no longer present | — |
-| `0x89011700` | `ERROR_INTERRUPTED` | Open device interface (Windows) | — |
-| `0x91011700` | `ERROR_ALLOCATION_FAILED` | Open device interface (Windows) | — |
-| `0xA0011700` | `ERROR_IO_ERROR` | Open device interface (Windows); Retrieve online display list (macOS) | — |
-| `0x84011800` | `ERROR_ACCESS_DENIED` | Retrieve device interface detail (Windows) | — |
-| `0x86011800` | `ERROR_SYSTEM_NOT_SUPPORTED` | Retrieve device interface detail (Windows) | — |
-| `0x88011800` | `ERROR_NOT_FOUND` | Retrieve device interface detail (Windows) | — |
-| `0x89011800` | `ERROR_INTERRUPTED` | Retrieve device interface detail (Windows) | — |
-| `0x91011800` | `ERROR_ALLOCATION_FAILED` | Retrieve device interface detail (Windows); Create IOKit matching dictionary (macOS) | — |
-| `0xA0011800` | `ERROR_IO_ERROR` | Retrieve device interface detail (Windows) | — |
-| `0x84011900` | `ERROR_ACCESS_DENIED` | Open device registry key (Windows) | — |
-| `0x86011900` | `ERROR_SYSTEM_NOT_SUPPORTED` | Open device registry key (Windows) | — |
-| `0x88011900` | `ERROR_NOT_FOUND` | Open device registry key (Windows) | — |
-| `0x89011900` | `ERROR_INTERRUPTED` | Open device registry key (Windows) | — |
-| `0x91011900` | `ERROR_ALLOCATION_FAILED` | Open device registry key (Windows) | — |
-| `0xA0011900` | `ERROR_IO_ERROR` | Open device registry key (Windows); Retrieve IOKit matching services (macOS) | — |
-| `0x84011A00` | `ERROR_ACCESS_DENIED` | Read registry EDID (Windows) | — |
-| `0x86011A00` | `ERROR_SYSTEM_NOT_SUPPORTED` | Read registry EDID (Windows) | — |
-| `0x88011A00` | `ERROR_NOT_FOUND` | Read registry EDID (Windows) | — |
-| `0x89011A00` | `ERROR_INTERRUPTED` | Read registry EDID (Windows) | — |
-| `0x91011A00` | `ERROR_ALLOCATION_FAILED` | Read registry EDID (Windows) | — |
-| `0xA0011A00` | `ERROR_IO_ERROR` | Read registry EDID (Windows) | — |
-| `0x84011B00` | `ERROR_ACCESS_DENIED` | Close registry key (Windows) | — |
-| `0x86011B00` | `ERROR_SYSTEM_NOT_SUPPORTED` | Close registry key (Windows) | — |
-| `0x88011B00` | `ERROR_NOT_FOUND` | Close registry key (Windows); Match display dictionary (macOS): No matching dictionary | — |
-| `0x89011B00` | `ERROR_INTERRUPTED` | Close registry key (Windows) | — |
-| `0x91011B00` | `ERROR_ALLOCATION_FAILED` | Close registry key (Windows) | — |
-| `0xA0011B00` | `ERROR_IO_ERROR` | Close registry key (Windows) | — |
-| `0x84011D00` | `ERROR_ACCESS_DENIED` | Destroy device information list (Windows) | — |
-| `0x86011D00` | `ERROR_SYSTEM_NOT_SUPPORTED` | Destroy device information list (Windows) | — |
-| `0x88011D00` | `ERROR_NOT_FOUND` | Destroy device information list (Windows) | — |
-| `0x89011D00` | `ERROR_INTERRUPTED` | Destroy device information list (Windows) | — |
-| `0x91011D00` | `ERROR_ALLOCATION_FAILED` | Destroy device information list (Windows) | — |
-| `0xA0011D00` | `ERROR_IO_ERROR` | Destroy device information list (Windows) | — |
-| `0x83011C00` | `ERROR_MALFORMED_INPUT`: Unexpected registry type or extent | Validate registry EDID (Windows) | — |
-| `0xA0011300` | `ERROR_IO_ERROR` | Query online display count (macOS) | — |
-| `0x90011400` | `ERROR_BUFFER_OVERFLOW`: Unrepresentable extent | Measure display list (macOS) | — |
-| `0x90011500` | `ERROR_BUFFER_OVERFLOW` | Allocate online display list (macOS) | — |
-| `0x82011600` | `ERROR_INVALID_STATE` | Release online display list (macOS) | — |
-| `0x82011700` | `ERROR_INVALID_STATE`: Indistinguishable displays | Validate online display association (macOS) | — |
-| `0x82011A00` | `ERROR_INVALID_STATE`: Multiple matching dictionaries | Match display dictionary (macOS) | — |
-| `0x88011C00` | `ERROR_NOT_FOUND`: Property absent | Retrieve EDID property (macOS) | — |
-| `0x83011D00` | `ERROR_MALFORMED_INPUT`: Not CFData | Validate EDID property type (macOS) | — |
-| `0x90011E00` | `ERROR_BUFFER_OVERFLOW`: Unrepresentable extent | Measure EDID data (macOS) | — |
+| `0x88013100` | `ERROR_NOT_FOUND`: Null handle or offline display | Check display handle (Windows) | — |
+| `0x88015100` | `ERROR_NOT_FOUND`: Null handle or offline display | Check display handle (macOS) | — |
+| `0x84013200` | `ERROR_ACCESS_DENIED` | Retrieve monitor information (Windows) | — |
+| `0x86013200` | `ERROR_SYSTEM_NOT_SUPPORTED` | Retrieve monitor information (Windows) | — |
+| `0x88013200` | `ERROR_NOT_FOUND` | Retrieve monitor information (Windows) | — |
+| `0x88015200` | `ERROR_NOT_FOUND` | Retrieve display vendor (macOS): No vendor identifier | — |
+| `0x89013200` | `ERROR_INTERRUPTED` | Retrieve monitor information (Windows) | — |
+| `0x91013200` | `ERROR_ALLOCATION_FAILED` | Retrieve monitor information (Windows) | — |
+| `0xA0013200` | `ERROR_IO_ERROR` | Retrieve monitor information (Windows) | — |
+| `0x82013300` | `ERROR_INVALID_STATE`: Multiple active interfaces | Match active monitor interface (Windows) | — |
+| `0x84013700` | `ERROR_ACCESS_DENIED` | Open device interface (Windows) | — |
+| `0x86013700` | `ERROR_SYSTEM_NOT_SUPPORTED` | Open device interface (Windows) | — |
+| `0x88013700` | `ERROR_NOT_FOUND` | Open device interface (Windows) | — |
+| `0x88015700` | `ERROR_NOT_FOUND` | Validate online display association (macOS): Display no longer present | — |
+| `0x89013700` | `ERROR_INTERRUPTED` | Open device interface (Windows) | — |
+| `0x91013700` | `ERROR_ALLOCATION_FAILED` | Open device interface (Windows) | — |
+| `0xA0013700` | `ERROR_IO_ERROR` | Open device interface (Windows) | — |
+| `0xA0015700` | `ERROR_IO_ERROR` | Retrieve online display list (macOS) | — |
+| `0x84013800` | `ERROR_ACCESS_DENIED` | Retrieve device interface detail (Windows) | — |
+| `0x86013800` | `ERROR_SYSTEM_NOT_SUPPORTED` | Retrieve device interface detail (Windows) | — |
+| `0x88013800` | `ERROR_NOT_FOUND` | Retrieve device interface detail (Windows) | — |
+| `0x89013800` | `ERROR_INTERRUPTED` | Retrieve device interface detail (Windows) | — |
+| `0x91013800` | `ERROR_ALLOCATION_FAILED` | Retrieve device interface detail (Windows) | — |
+| `0x91015800` | `ERROR_ALLOCATION_FAILED` | Create IOKit matching dictionary (macOS) | — |
+| `0xA0013800` | `ERROR_IO_ERROR` | Retrieve device interface detail (Windows) | — |
+| `0x84013900` | `ERROR_ACCESS_DENIED` | Open device registry key (Windows) | — |
+| `0x86013900` | `ERROR_SYSTEM_NOT_SUPPORTED` | Open device registry key (Windows) | — |
+| `0x88013900` | `ERROR_NOT_FOUND` | Open device registry key (Windows) | — |
+| `0x89013900` | `ERROR_INTERRUPTED` | Open device registry key (Windows) | — |
+| `0x91013900` | `ERROR_ALLOCATION_FAILED` | Open device registry key (Windows) | — |
+| `0xA0013900` | `ERROR_IO_ERROR` | Open device registry key (Windows) | — |
+| `0xA0015900` | `ERROR_IO_ERROR` | Retrieve IOKit matching services (macOS) | — |
+| `0x84013A00` | `ERROR_ACCESS_DENIED` | Read registry EDID (Windows) | — |
+| `0x86013A00` | `ERROR_SYSTEM_NOT_SUPPORTED` | Read registry EDID (Windows) | — |
+| `0x88013A00` | `ERROR_NOT_FOUND` | Read registry EDID (Windows) | — |
+| `0x89013A00` | `ERROR_INTERRUPTED` | Read registry EDID (Windows) | — |
+| `0x91013A00` | `ERROR_ALLOCATION_FAILED` | Read registry EDID (Windows) | — |
+| `0xA0013A00` | `ERROR_IO_ERROR` | Read registry EDID (Windows) | — |
+| `0x84013B00` | `ERROR_ACCESS_DENIED` | Close registry key (Windows) | — |
+| `0x86013B00` | `ERROR_SYSTEM_NOT_SUPPORTED` | Close registry key (Windows) | — |
+| `0x88013B00` | `ERROR_NOT_FOUND` | Close registry key (Windows) | — |
+| `0x88015B00` | `ERROR_NOT_FOUND` | Match display dictionary (macOS): No matching dictionary | — |
+| `0x89013B00` | `ERROR_INTERRUPTED` | Close registry key (Windows) | — |
+| `0x91013B00` | `ERROR_ALLOCATION_FAILED` | Close registry key (Windows) | — |
+| `0xA0013B00` | `ERROR_IO_ERROR` | Close registry key (Windows) | — |
+| `0x84013D00` | `ERROR_ACCESS_DENIED` | Destroy device information list (Windows) | — |
+| `0x86013D00` | `ERROR_SYSTEM_NOT_SUPPORTED` | Destroy device information list (Windows) | — |
+| `0x88013D00` | `ERROR_NOT_FOUND` | Destroy device information list (Windows) | — |
+| `0x89013D00` | `ERROR_INTERRUPTED` | Destroy device information list (Windows) | — |
+| `0x91013D00` | `ERROR_ALLOCATION_FAILED` | Destroy device information list (Windows) | — |
+| `0xA0013D00` | `ERROR_IO_ERROR` | Destroy device information list (Windows) | — |
+| `0x83013C00` | `ERROR_MALFORMED_INPUT`: Unexpected registry type or extent | Validate registry EDID (Windows) | — |
+| `0xA0015300` | `ERROR_IO_ERROR` | Query online display count (macOS) | — |
+| `0x90015400` | `ERROR_BUFFER_OVERFLOW`: Unrepresentable extent | Measure display list (macOS) | — |
+| `0x90015500` | `ERROR_BUFFER_OVERFLOW` | Allocate online display list (macOS) | — |
+| `0x82015600` | `ERROR_INVALID_STATE` | Release online display list (macOS) | — |
+| `0x82015700` | `ERROR_INVALID_STATE`: Indistinguishable displays | Validate online display association (macOS) | — |
+| `0x82015A00` | `ERROR_INVALID_STATE`: Multiple matching dictionaries | Match display dictionary (macOS) | — |
+| `0x88015C00` | `ERROR_NOT_FOUND`: Property absent | Retrieve EDID property (macOS) | — |
+| `0x83015D00` | `ERROR_MALFORMED_INPUT`: Not CFData | Validate EDID property type (macOS) | — |
+| `0x90015E00` | `ERROR_BUFFER_OVERFLOW`: Unrepresentable extent | Measure EDID data (macOS) | — |
+| `0xA0015F00` | `ERROR_IO_ERROR` | Release IOKit display service (macOS) | — |
+| `0xA0016000` | `ERROR_IO_ERROR` | Release IOKit iterator (macOS) | — |
 
 **See Also:** [athdv_edid_get_descriptor](#athdv_edid_get_descriptor), [athdv_edid_get_manufacturer](#athdv_edid_get_manufacturer)
 

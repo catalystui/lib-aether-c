@@ -426,7 +426,11 @@ int main() {
     }
     std::printf("ATHIDLIB Performance (Release recommended)\n");
     std::printf("Target: %s/%s/%s\n", TARGET_VENDOR, TARGET_SYSTEM, TARGET_ARCHITECTURE);
-    std::printf("Median of three interleaved CPU-time samples; %lu ticks/second.\n", (unsigned long) CLOCKS_PER_SEC);
+#if TARGET_PLATFORM_WIN32
+    std::printf("Median of three elapsed-time clock samples (MSVC clock); %lu ticks/second.\n", (unsigned long) CLOCKS_PER_SEC);
+#else
+    std::printf("Median of three CPU-time clock samples; %lu ticks/second.\n", (unsigned long) CLOCKS_PER_SEC);
+#endif
     std::printf("Backend baseline isolates public dispatch/wrapper overhead, not native acquisition overhead.\n");
     std::printf("Independent direct C API reference covers all five textual fields where its bounded fixtures match; it omits full POSIX UTF-8 validation.\n");
     int failed = 0;
@@ -439,9 +443,22 @@ int main() {
         const Benchmark& benchmark = benchmarks[i];
         std::printf("\n%s\n", benchmark.name);
         catalyst::NUINT required = 0;
-        if (!invoke(benchmark, 1, 0, 0, &required, true) || required == 0) {
-            std::printf("  Query unavailable or failed; run test_athidlib for status details.\n");
-            ++unavailable;
+        catalyst::RESULT initial = benchmark.query(0, 0, &required);
+        if (initial.status != CATALYST_STATUS_CODE_SUCCESS) {
+            bool absent = initial.status == CATALYST_STATUS_CODE_ERROR_NOT_FOUND ||
+                initial.status == CATALYST_STATUS_CODE_ERROR_ACCESS_DENIED ||
+                initial.status == CATALYST_STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED ||
+                initial.status == CATALYST_STATUS_CODE_ERROR_NOT_IMPLEMENTED;
+            bool expected = absent && required == 0 &&
+                initial.context == (CATALYST_BYTE) benchmark.field && initial.operation != 0 && initial.detail == 0;
+            std::printf("  %s: %02X %02X %02X %02X\n", expected ? "Unavailable" : "FAIL",
+                (unsigned) initial.status, (unsigned) initial.context, (unsigned) initial.operation, (unsigned) initial.detail);
+            if (expected) ++unavailable; else ++failed;
+            continue;
+        }
+        if (!required || !invoke(benchmark, 1, 0, 0, &required, true)) {
+            std::printf("  FAIL: size query contract\n");
+            ++failed;
             continue;
         }
         catalyst::UTF8W output = (catalyst::UTF8W) std::malloc((size_t) required);

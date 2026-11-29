@@ -26,7 +26,7 @@
 
 Aether implements Layer 1: System of the CatalystUI model. It exposes native system facilities through portable C contracts built upon [FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/) and Core's foundational representations.
 
-Aether exposes shared, operation-oriented contracts for native system functionality relevant to human-computer interaction. The operating system implements Layer 1; Aether provides the interface to its facilities rather than modeling the operating system or its device ecosystem. Core supplies foundational operations; Crystal owns windowing, display modes, geometry, scaling and interaction handling. Aether does not emulate unavailable native facilities.
+Aether exposes shared, operation-oriented native system utilities commonly needed across Catalyst libraries. The operating system implements Layer 1; Aether provides the interface to its facilities rather than modeling the operating system or its device ecosystem. Core supplies foundational operations; Crystal owns windowing, display modes, geometry, scaling and interaction handling. Aether does not emulate unavailable native facilities.
 
 > [!NOTE]
 > Aether is in early development (1.0.0-alpha.1). System identification and native display EDID retrieval are implemented for Windows, macOS, and Linux; EDID availability varies by platform and display. EDID field extraction is platform-independent. API and ABI stability are not yet guaranteed.
@@ -106,7 +106,7 @@ Run the standalone programs from the configured output directory, using Release 
 
 ATHIDLIB verifies all seven identification operations, C/C++ parity and text-buffer contracts. ATHDVLIB verifies native EDID retrieval and its buffer contracts, and independently verifies descriptor and manufacturer extraction with synthetic base blocks. On Windows and macOS, it obtains a primary display reference from the OS. On Linux it selects a DRM connector or accepts a connector directory path as an argument. Use `test_athdvlib --verbose` for individual successful checks.
 
-Performance programs compare native C references, the C API and C++ wrappers using the median of three CPU-time samples. ATHIDLIB also measures its textual-query backend. ATHDVLIB measures field extraction before native acquisition so a display with no accessible EDID does not prevent extraction benchmarks. Native comparisons are omitted when their preflight results do not match. Verification programs return 0 on success, 1 on failure and 2 when a native facility is unavailable without a verification failure.
+Performance programs compare native C references, the C API and C++ wrappers using the median of three standard clock samples (CPU time on POSIX, elapsed time with MSVC). ATHIDLIB also measures its textual-query backend. ATHDVLIB measures field extraction before native acquisition so a display with no accessible EDID does not prevent extraction benchmarks. Native comparisons are omitted when their preflight results do not match. Verification programs return 0 on success, 1 on failure and 2 when a native facility is unavailable without a verification failure.
 
 The compile workflow covers Linux x86/x64, matching Core's runner matrix. Native verification on other systems is manual. Build coverage does not imply physical-device coverage; native EDID availability depends on the OS and display. Physical MacBook testing has verified system identification and the unavailable-EDID path; earlier Windows CI runs retrieved 128-byte EDID blocks.
 

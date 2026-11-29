@@ -14,5 +14,5 @@ ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void) {
 CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, CATALYST_UTF8W,
     CATALYST_NUINT, CATALYST_NUINT*) {
     return catalyst::RESULT(CATALYST_STATUS_CODE_ERROR_NOT_IMPLEMENTED,
-        (CATALYST_CONTEXT_CODE) field, 0x01, 0);
+        (CATALYST_CONTEXT_CODE) field, 0x70, 0);
 }

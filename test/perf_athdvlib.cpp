@@ -395,7 +395,11 @@ static bool benchmark_edid_fields() {
 
 int main(int argc, char** argv) {
     std::printf("ATHDVLIB Performance (Release recommended)\nTarget: %s/%s/%s\n", TARGET_VENDOR, TARGET_SYSTEM, TARGET_ARCHITECTURE);
+#if TARGET_PLATFORM_WIN32
+    std::printf("Median of three elapsed-time clock samples (MSVC clock); native retrieval and copying included.\n");
+#else
     std::printf("Median of three CPU-time samples; native retrieval and copying included.\n");
+#endif
     if (!benchmark_edid_fields()) return 1;
     std::printf("\nNative EDID retrieval\n");
     DisplayFixture display;
@@ -418,5 +422,5 @@ int main(int argc, char** argv) {
     if (ok) ok = benchmark(display, 0, reference, length, native) && benchmark(display, bytes, reference, length, native);
     std::free(bytes); std::free(reference);
     std::printf("\nFailures: %d; unavailable native comparisons: %d\n", ok ? 0 : 1, native ? 0 : 1);
-    return ok ? 0 : 1;
+    return ok ? (native ? 0 : 2) : 1;
 }
