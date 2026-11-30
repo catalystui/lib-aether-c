@@ -113,7 +113,7 @@ ATHIDLIB_ARCHITECTURE athid_architecture_from_name(const char* name) {
  * C API :: SYSTEM IDENTIFICATION
  * ------------------------------------------------------------------------------------------------- */
 
-static CATALYST_RESULT athid_system_get(ATHIDLIB_FIELD field, CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required) {
+static CATALYST_RESULT athid_system_get(ATHIDLIB_FIELD field, UTF8W output, NUINT capacity, NUINT* required) {
     *required = 0;
     return athid_platform_get(field, output, capacity, required);
 }

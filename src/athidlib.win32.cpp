@@ -40,11 +40,11 @@ static CATALYST_RESULT athid_convert(ATHIDLIB_FIELD field, const WCHAR* value, U
     CONTEXT_CODE context = (CONTEXT_CODE) field;
     NUINT written = 0;
     while (*value != 0) {
-        catalyst::BYTE encoded[4];
+        UTF8_CODE_UNIT encoded[4];
         NUINT produced = 1;
         NUINT consumed = 1;
         if (*value < 0x80) {
-            encoded[0] = (catalyst::BYTE) *value;
+            encoded[0] = (UTF8_CODE_UNIT) *value;
         } else {
             UTF16LE_CODE_UNIT units[2];
             units[0] = UTF16LE_CODE_UNIT((catalyst::BYTE) (*value >> 8), (catalyst::BYTE) *value);
@@ -101,7 +101,7 @@ static STATUS_CODE athid_version(OSVERSIONINFOEXW* version) {
     typedef ::LONG (WINAPI *VersionFunction)(OSVERSIONINFOW*);
     HMODULE module = GetModuleHandleW(L"ntdll.dll");
     if (module == 0) return athid_win32_status(GetLastError());
-    VersionFunction function = reinterpret_cast<VersionFunction>(GetProcAddress(module, "RtlGetVersion"));
+    VersionFunction function = (VersionFunction) GetProcAddress(module, "RtlGetVersion");
     if (function == 0) return STATUS_CODE_ERROR_SYSTEM_NOT_SUPPORTED;
     catmm_fill(version, 0, (NUINT) sizeof(*version));
     version->dwOSVersionInfoSize = sizeof(*version);
@@ -109,7 +109,7 @@ static STATUS_CODE athid_version(OSVERSIONINFOEXW* version) {
 }
 
 /* Append a DWORD in decimal; caller provides space for ten digits. */
-static CATALYST_UTF8W athid_decimal(CATALYST_UTF8W destination, DWORD value) {
+static UTF8W athid_decimal(UTF8W destination, DWORD value) {
     UTF8_CODE_UNIT reversed[10];
     catalyst::BYTE count = 0;
     do {
@@ -127,7 +127,7 @@ static CATALYST_RESULT athid_kernel_version(ATHIDLIB_FIELD field, UTF8W output, 
         return RESULT(status, (CONTEXT_CODE) field, 0x50, 0);
     }
     UTF8_CODE_UNIT value[33]; /* Three DWORDs, two separators, terminator. */
-    CATALYST_UTF8W end = athid_decimal(value, version.dwMajorVersion);
+    UTF8W end = athid_decimal(value, version.dwMajorVersion);
     *end++ = '.';
     end = athid_decimal(end, version.dwMinorVersion);
     *end++ = '.';
@@ -255,7 +255,7 @@ ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void) {
 ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void) {
     typedef ::BOOL (WINAPI *Wow64Function)(HANDLE, ::USHORT*, ::USHORT*);
     HMODULE module = GetModuleHandleW(L"kernel32.dll");
-    Wow64Function function = module == 0 ? 0 : reinterpret_cast<Wow64Function>(GetProcAddress(module, "IsWow64Process2"));
+    Wow64Function function = module == 0 ? 0 : (Wow64Function) GetProcAddress(module, "IsWow64Process2");
     if (function != 0) {
         ::USHORT process = 0, native = 0;
         if (!function(GetCurrentProcess(), &process, &native)) return ATHIDLIB_ARCHITECTURE_UNKNOWN;
@@ -287,7 +287,7 @@ ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void) {
 
 CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, UTF8W output, NUINT capacity, NUINT* required) {
     switch (field) {
-        case ATHIDLIB_FIELD_NAME: return athid_copy_utf8(field, (CATALYST_UTF8) "Windows NT", output, capacity, required);
+        case ATHIDLIB_FIELD_NAME: return athid_copy_utf8(field, (UTF8) "Windows NT", output, capacity, required);
         case ATHIDLIB_FIELD_VERSION: return athid_kernel_version(field, output, capacity, required);
         case ATHIDLIB_FIELD_DISTRIBUTION:
         case ATHIDLIB_FIELD_DISTRIBUTION_VERSION: return athid_registry(field, output, capacity, required);

@@ -3,9 +3,13 @@
 #include "athidlib.h"
 #include "catmmlib.h"
 
-enum ATHIDLIB_FIELD {
-    ATHIDLIB_FIELD_NAME = 0x01, ATHIDLIB_FIELD_VERSION = 0x02, ATHIDLIB_FIELD_DISTRIBUTION = 0x03, ATHIDLIB_FIELD_DISTRIBUTION_VERSION = 0x04, ATHIDLIB_FIELD_HOSTNAME = 0x05
-};
+typedef CATALYST_BYTE ATHIDLIB_FIELD;
+
+#define ATHIDLIB_FIELD_NAME                 0x01
+#define ATHIDLIB_FIELD_VERSION              0x02
+#define ATHIDLIB_FIELD_DISTRIBUTION         0x03
+#define ATHIDLIB_FIELD_DISTRIBUTION_VERSION 0x04
+#define ATHIDLIB_FIELD_HOSTNAME             0x05
 
 /* Public output preconditions hold; required initially contains zero. */
 CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
