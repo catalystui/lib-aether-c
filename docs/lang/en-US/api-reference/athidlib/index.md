@@ -6,14 +6,14 @@ Provides native system identification.
 **C++ Header:** `athidlib.hpp`  
 **Namespace:** `catalyst`  
 **Library:** `athid`  
-**Dependencies:** CATALYST, CATMMLIB, CATTELIB; Windows system and registry APIs, or POSIX system APIs.  
+**Dependencies:** CATALYST, CATMMLIB, CATTELIB, CATSTLIB; Windows system and registry APIs, or POSIX system APIs.  
 **Specification:** [FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/)
 
 ## Usage Notes
 
-Successful output queries return null-terminated UTF-8. The caller owns the destination; capacity and required size include the terminating zero and count code units, not codepoints. A null destination with zero capacity requests only the required size. Otherwise the destination must be writable for the specified capacity, and the required-size pointer must always be writable and non-overlapping. An insufficient destination is unchanged and the required capacity is returned; an unrepresentable extent or other failure sets `required` to zero. No output is valid on other failures. Values may change between invocations; callers may retry after a short-buffer result. No allocation ownership crosses the ABI. Native byte strings are validated as UTF-8 through CATTELIB; Windows UTF-16 code units are translated explicitly to Catalyst's representation and encoded through CATTELIB. Temporary storage normally fits on the stack and grows through CATMMLIB if needed. Cleanup failures replace success or short-buffer results; an earlier failure is retained unless cleanup has greater severity. A cleanup failure after a successful copy may leave bytes in the destination; they are not a valid output on failure.
+Successful output queries return null-terminated UTF-8. The caller owns the destination; capacity and required size include the terminating zero and count code units, not codepoints. A null destination with zero capacity requests only the required size. Otherwise the destination must be writable for the specified capacity, and the required-size pointer must always be writable and non-overlapping. An insufficient destination is unchanged and the required capacity is returned; an unrepresentable extent or other failure sets `required` to zero. No output is valid on other failures. Values may change between invocations; callers may retry after a short-buffer result. No allocation ownership crosses the ABI. Native byte strings are validated and measured through temporary CATSTLIB strings; Windows UTF-16 code units are translated explicitly, decoded through CATTELIB, and appended through CATSTLIB. Native retrieval buffers normally fit on the stack and grow through CATMMLIB if needed. String allocation, mutation, or release may fail. Cleanup failures replace success or short-buffer results; an earlier failure is retained unless cleanup has greater severity. A cleanup failure after a successful copy may leave bytes in the destination; they are not a valid output on failure.
 
-Availability depends on the native system. The architecture describes the system-reported architecture, which may differ from the executable ABI and may be affected by Linux UTS namespaces or execution personalities. Windows uses `IsWow64Process2` where available and `GetNativeSystemInfo` otherwise; the latter may not distinguish every emulation environment. Darwin queries `hw.optional.arm64` before using `uname().machine`, so the host can be identified under Rosetta. Linux translates native `uname().machine` values at the OS boundary. The unsupported backend returns `UNKNOWN` for all three numeric queries and `ERROR_NOT_IMPLEMENTED` for text queries. The compiled system family is returned directly on implemented targets; the current fallback does not identify a known unsupported family. These values are not stable hardware identifiers.
+Availability depends on the native system. The architecture describes the system-reported architecture, which may differ from the executable ABI and may be affected by Linux UTS namespaces or execution personalities. Windows uses `IsWow64Process2` where available and `GetNativeSystemInfo` otherwise; the latter may not distinguish every emulation environment. Darwin queries `hw.optional.arm64` before using `uname().machine`, so the host can be identified under Rosetta. Linux translates native `uname().machine` values at the OS boundary. Native textual identifier processing failures return `UNKNOWN`. The unsupported backend returns `UNKNOWN` for all three numeric queries and `ERROR_NOT_IMPLEMENTED` for text queries. The compiled system family is returned directly on implemented targets; the current fallback does not identify a known unsupported family. These values are not stable hardware identifiers.
 
 For Aether-wide requirements, see [Assumptions](../../assumptions/index.md).
 
@@ -186,6 +186,19 @@ Retrieve the operating system name. Windows reports `Windows NT`; POSIX uses `un
 | `0x00014100` | `SUCCESS` | Size query (Windows) | — |
 | `0x00014200` | `SUCCESS` | Copy output (Windows) | — |
 | `0x90014300` | `ERROR_BUFFER_OVERFLOW`: insufficient capacity; required returned | Check capacity (Windows) | — |
+| `0x84017100` | `ERROR_ACCESS_DENIED` | Allocate UTF-8 string | — |
+| `0x86017100` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate UTF-8 string | — |
+| `0x90017100` | `ERROR_BUFFER_OVERFLOW` | Allocate UTF-8 string | — |
+| `0x91017100` | `ERROR_ALLOCATION_FAILED` | Allocate UTF-8 string | — |
+| `0x82017200` | `ERROR_INVALID_STATE` | Assign UTF-8 text | — |
+| `0x84017200` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | — |
+| `0x86017200` | `ERROR_SYSTEM_NOT_SUPPORTED` | Assign UTF-8 text | — |
+| `0x90017200` | `ERROR_BUFFER_OVERFLOW` | Assign UTF-8 text | — |
+| `0x91017200` | `ERROR_ALLOCATION_FAILED` | Assign UTF-8 text | — |
+| `0x82017284` | `ERROR_INVALID_STATE` | Assign UTF-8 text | Other cleanup failure: `ERROR_ACCESS_DENIED` |
+| `0x84017282` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | Other cleanup failure: `ERROR_INVALID_STATE` |
+| `0x82017300` | `ERROR_INVALID_STATE` | Release UTF-8 string | — |
+| `0x84017300` | `ERROR_ACCESS_DENIED` | Release UTF-8 string | — |
 | `0x85017000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_version](#athid_system_get_version)
@@ -237,6 +250,19 @@ Retrieve the operating system version. Windows retrieves the running NT major, m
 | `0x89025000` | `ERROR_INTERRUPTED` | Query NT version (Windows) | — |
 | `0x91025000` | `ERROR_ALLOCATION_FAILED` | Query NT version (Windows) | — |
 | `0xA0025000` | `ERROR_IO_ERROR` | Query NT version (Windows) | — |
+| `0x84027100` | `ERROR_ACCESS_DENIED` | Allocate UTF-8 string | — |
+| `0x86027100` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate UTF-8 string | — |
+| `0x90027100` | `ERROR_BUFFER_OVERFLOW` | Allocate UTF-8 string | — |
+| `0x91027100` | `ERROR_ALLOCATION_FAILED` | Allocate UTF-8 string | — |
+| `0x82027200` | `ERROR_INVALID_STATE` | Assign UTF-8 text | — |
+| `0x84027200` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | — |
+| `0x86027200` | `ERROR_SYSTEM_NOT_SUPPORTED` | Assign UTF-8 text | — |
+| `0x90027200` | `ERROR_BUFFER_OVERFLOW` | Assign UTF-8 text | — |
+| `0x91027200` | `ERROR_ALLOCATION_FAILED` | Assign UTF-8 text | — |
+| `0x82027284` | `ERROR_INVALID_STATE` | Assign UTF-8 text | Other cleanup failure: `ERROR_ACCESS_DENIED` |
+| `0x84027282` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | Other cleanup failure: `ERROR_INVALID_STATE` |
+| `0x82027300` | `ERROR_INVALID_STATE` | Release UTF-8 string | — |
+| `0x84027300` | `ERROR_ACCESS_DENIED` | Release UTF-8 string | — |
 | `0x85027000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_distribution_version](#athid_system_get_distribution_version)
@@ -302,10 +328,8 @@ Retrieve the operating system distribution name. Windows uses `ProductName` (cor
 | `0x00034200` | `SUCCESS` | Copy output (Windows) | — |
 | `0x90034300` | `ERROR_BUFFER_OVERFLOW`: insufficient capacity; required returned | Check capacity (Windows) | — |
 | `0x88034600` | `ERROR_NOT_FOUND`: empty native value | Measure native value (Windows) | — |
-| `0x90034700` | `ERROR_BUFFER_OVERFLOW`: required extent unrepresentable | Measure UTF-8 (Windows) | — |
 | `0x83034800` | `ERROR_MALFORMED_INPUT` | Decode native UTF-16 (Windows) | — |
-| `0xC1034A00` | `FATAL_INVARIANT_VIOLATION` | Encode validated scalar (Windows) | — |
-| `0xC1034B00` | `FATAL_INVARIANT_VIOLATION` | Convert validated value (Windows) | — |
+| `0xC1034A00` | `FATAL_INVARIANT_VIOLATION` | Append validated scalar (Windows) | — |
 | `0x83035100` | `ERROR_MALFORMED_INPUT` | Open registry key (Windows) | — |
 | `0x84035100` | `ERROR_ACCESS_DENIED` | Open registry key (Windows) | — |
 | `0x86035100` | `ERROR_SYSTEM_NOT_SUPPORTED` | Open registry key (Windows) | — |
@@ -334,6 +358,32 @@ Retrieve the operating system distribution name. Windows uses `ProductName` (cor
 | `0x83035700` | `ERROR_MALFORMED_INPUT`: invalid returned registry extent or type | Validate retrieved registry value (Windows) | — |
 | `0x83035F00` | `ERROR_MALFORMED_INPUT`: embedded terminator | Validate registry terminator (Windows) | — |
 | `0x82036000` | `ERROR_INVALID_STATE` | Release registry storage (Windows) | — |
+| `0x84037100` | `ERROR_ACCESS_DENIED` | Allocate UTF-8 string | — |
+| `0x86037100` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate UTF-8 string | — |
+| `0x90037100` | `ERROR_BUFFER_OVERFLOW` | Allocate UTF-8 string | — |
+| `0x91037100` | `ERROR_ALLOCATION_FAILED` | Allocate UTF-8 string | — |
+| `0x82037200` | `ERROR_INVALID_STATE` | Assign UTF-8 text | — |
+| `0x84037200` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | — |
+| `0x86037200` | `ERROR_SYSTEM_NOT_SUPPORTED` | Assign UTF-8 text | — |
+| `0x90037200` | `ERROR_BUFFER_OVERFLOW` | Assign UTF-8 text | — |
+| `0x91037200` | `ERROR_ALLOCATION_FAILED` | Assign UTF-8 text | — |
+| `0x82037284` | `ERROR_INVALID_STATE` | Assign UTF-8 text | Other cleanup failure: `ERROR_ACCESS_DENIED` |
+| `0x84037282` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | Other cleanup failure: `ERROR_INVALID_STATE` |
+| `0x82037300` | `ERROR_INVALID_STATE` | Release UTF-8 string | — |
+| `0x84037300` | `ERROR_ACCESS_DENIED` | Release UTF-8 string | — |
+| `0x84037400` | `ERROR_ACCESS_DENIED` | Allocate converted string (Windows) | — |
+| `0x86037400` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate converted string (Windows) | — |
+| `0x90037400` | `ERROR_BUFFER_OVERFLOW` | Allocate converted string (Windows) | — |
+| `0x91037400` | `ERROR_ALLOCATION_FAILED` | Allocate converted string (Windows) | — |
+| `0x82037500` | `ERROR_INVALID_STATE` | Append decoded scalar (Windows) | — |
+| `0x84037500` | `ERROR_ACCESS_DENIED` | Append decoded scalar (Windows) | — |
+| `0x86037500` | `ERROR_SYSTEM_NOT_SUPPORTED` | Append decoded scalar (Windows) | — |
+| `0x90037500` | `ERROR_BUFFER_OVERFLOW` | Append decoded scalar (Windows) | — |
+| `0x91037500` | `ERROR_ALLOCATION_FAILED` | Append decoded scalar (Windows) | — |
+| `0x82037584` | `ERROR_INVALID_STATE` | Append decoded scalar (Windows) | Other cleanup failure: `ERROR_ACCESS_DENIED` |
+| `0x84037582` | `ERROR_ACCESS_DENIED` | Append decoded scalar (Windows) | Other cleanup failure: `ERROR_INVALID_STATE` |
+| `0x82037600` | `ERROR_INVALID_STATE` | Release converted string (Windows) | — |
+| `0x84037600` | `ERROR_ACCESS_DENIED` | Release converted string (Windows) | — |
 | `0x85037000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_distribution_version](#athid_system_get_distribution_version)
@@ -425,10 +475,8 @@ Retrieve the operating system distribution version. Windows uses `DisplayVersion
 | `0x00044200` | `SUCCESS` | Copy output (Windows) | — |
 | `0x90044300` | `ERROR_BUFFER_OVERFLOW`: insufficient capacity; required returned | Check capacity (Windows) | — |
 | `0x88044600` | `ERROR_NOT_FOUND`: empty native value | Measure native value (Windows) | — |
-| `0x90044700` | `ERROR_BUFFER_OVERFLOW`: required extent unrepresentable | Measure UTF-8 (Windows) | — |
 | `0x83044800` | `ERROR_MALFORMED_INPUT` | Decode native UTF-16 (Windows) | — |
-| `0xC1044A00` | `FATAL_INVARIANT_VIOLATION` | Encode validated scalar (Windows) | — |
-| `0xC1044B00` | `FATAL_INVARIANT_VIOLATION` | Convert validated value (Windows) | — |
+| `0xC1044A00` | `FATAL_INVARIANT_VIOLATION` | Append validated scalar (Windows) | — |
 | `0x83045100` | `ERROR_MALFORMED_INPUT` | Open registry key (Windows) | — |
 | `0x84045100` | `ERROR_ACCESS_DENIED` | Open registry key (Windows) | — |
 | `0x86045100` | `ERROR_SYSTEM_NOT_SUPPORTED` | Open registry key (Windows) | — |
@@ -457,6 +505,32 @@ Retrieve the operating system distribution version. Windows uses `DisplayVersion
 | `0x83045700` | `ERROR_MALFORMED_INPUT`: invalid returned registry extent or type | Validate retrieved registry value (Windows) | — |
 | `0x83045F00` | `ERROR_MALFORMED_INPUT`: embedded terminator | Validate registry terminator (Windows) | — |
 | `0x82046000` | `ERROR_INVALID_STATE` | Release registry storage (Windows) | — |
+| `0x84047100` | `ERROR_ACCESS_DENIED` | Allocate UTF-8 string | — |
+| `0x86047100` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate UTF-8 string | — |
+| `0x90047100` | `ERROR_BUFFER_OVERFLOW` | Allocate UTF-8 string | — |
+| `0x91047100` | `ERROR_ALLOCATION_FAILED` | Allocate UTF-8 string | — |
+| `0x82047200` | `ERROR_INVALID_STATE` | Assign UTF-8 text | — |
+| `0x84047200` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | — |
+| `0x86047200` | `ERROR_SYSTEM_NOT_SUPPORTED` | Assign UTF-8 text | — |
+| `0x90047200` | `ERROR_BUFFER_OVERFLOW` | Assign UTF-8 text | — |
+| `0x91047200` | `ERROR_ALLOCATION_FAILED` | Assign UTF-8 text | — |
+| `0x82047284` | `ERROR_INVALID_STATE` | Assign UTF-8 text | Other cleanup failure: `ERROR_ACCESS_DENIED` |
+| `0x84047282` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | Other cleanup failure: `ERROR_INVALID_STATE` |
+| `0x82047300` | `ERROR_INVALID_STATE` | Release UTF-8 string | — |
+| `0x84047300` | `ERROR_ACCESS_DENIED` | Release UTF-8 string | — |
+| `0x84047400` | `ERROR_ACCESS_DENIED` | Allocate converted string (Windows) | — |
+| `0x86047400` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate converted string (Windows) | — |
+| `0x90047400` | `ERROR_BUFFER_OVERFLOW` | Allocate converted string (Windows) | — |
+| `0x91047400` | `ERROR_ALLOCATION_FAILED` | Allocate converted string (Windows) | — |
+| `0x82047500` | `ERROR_INVALID_STATE` | Append decoded scalar (Windows) | — |
+| `0x84047500` | `ERROR_ACCESS_DENIED` | Append decoded scalar (Windows) | — |
+| `0x86047500` | `ERROR_SYSTEM_NOT_SUPPORTED` | Append decoded scalar (Windows) | — |
+| `0x90047500` | `ERROR_BUFFER_OVERFLOW` | Append decoded scalar (Windows) | — |
+| `0x91047500` | `ERROR_ALLOCATION_FAILED` | Append decoded scalar (Windows) | — |
+| `0x82047584` | `ERROR_INVALID_STATE` | Append decoded scalar (Windows) | Other cleanup failure: `ERROR_ACCESS_DENIED` |
+| `0x84047582` | `ERROR_ACCESS_DENIED` | Append decoded scalar (Windows) | Other cleanup failure: `ERROR_INVALID_STATE` |
+| `0x82047600` | `ERROR_INVALID_STATE` | Release converted string (Windows) | — |
+| `0x84047600` | `ERROR_ACCESS_DENIED` | Release converted string (Windows) | — |
 | `0x85047000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_distribution](#athid_system_get_distribution)
@@ -516,10 +590,8 @@ Retrieve the system hostname. Windows retrieves the DNS hostname; POSIX retrieve
 | `0x00054200` | `SUCCESS` | Copy output (Windows) | — |
 | `0x90054300` | `ERROR_BUFFER_OVERFLOW`: insufficient capacity; required returned | Check capacity (Windows) | — |
 | `0x88054600` | `ERROR_NOT_FOUND`: empty native value | Measure native value (Windows) | — |
-| `0x90054700` | `ERROR_BUFFER_OVERFLOW`: required extent unrepresentable | Measure UTF-8 (Windows) | — |
 | `0x83054800` | `ERROR_MALFORMED_INPUT` | Decode native UTF-16 (Windows) | — |
-| `0xC1054A00` | `FATAL_INVARIANT_VIOLATION` | Encode validated scalar (Windows) | — |
-| `0xC1054B00` | `FATAL_INVARIANT_VIOLATION` | Convert validated value (Windows) | — |
+| `0xC1054A00` | `FATAL_INVARIANT_VIOLATION` | Append validated scalar (Windows) | — |
 | `0x83055800` | `ERROR_MALFORMED_INPUT` | Query hostname size (Windows) | — |
 | `0x84055800` | `ERROR_ACCESS_DENIED` | Query hostname size (Windows) | — |
 | `0x86055800` | `ERROR_SYSTEM_NOT_SUPPORTED` | Query hostname size (Windows) | — |
@@ -542,6 +614,32 @@ Retrieve the system hostname. Windows retrieves the DNS hostname; POSIX retrieve
 | `0x83056300` | `ERROR_MALFORMED_INPUT`: invalid extent or terminator | Validate allocated hostname (Windows) | — |
 | `0x83056400` | `ERROR_MALFORMED_INPUT`: embedded zero | Validate stack hostname (Windows) | — |
 | `0x83056500` | `ERROR_MALFORMED_INPUT`: embedded zero | Validate allocated hostname (Windows) | — |
+| `0x84057100` | `ERROR_ACCESS_DENIED` | Allocate UTF-8 string | — |
+| `0x86057100` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate UTF-8 string | — |
+| `0x90057100` | `ERROR_BUFFER_OVERFLOW` | Allocate UTF-8 string | — |
+| `0x91057100` | `ERROR_ALLOCATION_FAILED` | Allocate UTF-8 string | — |
+| `0x82057200` | `ERROR_INVALID_STATE` | Assign UTF-8 text | — |
+| `0x84057200` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | — |
+| `0x86057200` | `ERROR_SYSTEM_NOT_SUPPORTED` | Assign UTF-8 text | — |
+| `0x90057200` | `ERROR_BUFFER_OVERFLOW` | Assign UTF-8 text | — |
+| `0x91057200` | `ERROR_ALLOCATION_FAILED` | Assign UTF-8 text | — |
+| `0x82057284` | `ERROR_INVALID_STATE` | Assign UTF-8 text | Other cleanup failure: `ERROR_ACCESS_DENIED` |
+| `0x84057282` | `ERROR_ACCESS_DENIED` | Assign UTF-8 text | Other cleanup failure: `ERROR_INVALID_STATE` |
+| `0x82057300` | `ERROR_INVALID_STATE` | Release UTF-8 string | — |
+| `0x84057300` | `ERROR_ACCESS_DENIED` | Release UTF-8 string | — |
+| `0x84057400` | `ERROR_ACCESS_DENIED` | Allocate converted string (Windows) | — |
+| `0x86057400` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate converted string (Windows) | — |
+| `0x90057400` | `ERROR_BUFFER_OVERFLOW` | Allocate converted string (Windows) | — |
+| `0x91057400` | `ERROR_ALLOCATION_FAILED` | Allocate converted string (Windows) | — |
+| `0x82057500` | `ERROR_INVALID_STATE` | Append decoded scalar (Windows) | — |
+| `0x84057500` | `ERROR_ACCESS_DENIED` | Append decoded scalar (Windows) | — |
+| `0x86057500` | `ERROR_SYSTEM_NOT_SUPPORTED` | Append decoded scalar (Windows) | — |
+| `0x90057500` | `ERROR_BUFFER_OVERFLOW` | Append decoded scalar (Windows) | — |
+| `0x91057500` | `ERROR_ALLOCATION_FAILED` | Append decoded scalar (Windows) | — |
+| `0x82057584` | `ERROR_INVALID_STATE` | Append decoded scalar (Windows) | Other cleanup failure: `ERROR_ACCESS_DENIED` |
+| `0x84057582` | `ERROR_ACCESS_DENIED` | Append decoded scalar (Windows) | Other cleanup failure: `ERROR_INVALID_STATE` |
+| `0x82057600` | `ERROR_INVALID_STATE` | Release converted string (Windows) | — |
+| `0x84057600` | `ERROR_ACCESS_DENIED` | Release converted string (Windows) | — |
 | `0x85057000` | `ERROR_NOT_IMPLEMENTED` | No native identification backend | — |
 
 **See Also:** [athid_system_get_name](#athid_system_get_name)
@@ -552,7 +650,7 @@ Retrieve the system hostname. Windows retrieves the DNS hostname; POSIX retrieve
 ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void);
 ```
 
-Retrieve the system display server identifier. Win32 and Darwin targets return `WIN32` and `QUARTZ` respectively from their native platform family; they do not determine whether an interactive session is available. Linux reads the process environment with POSIX `getenv` on each invocation: a nonempty `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` takes priority, followed by a nonempty `DISPLAY`. Otherwise `XDG_SESSION_TYPE` identifies `wayland` or `x11`; absent, empty or `tty` returns `HEADLESS`, `unspecified` returns `UNKNOWN`, and other nonempty session types return `UNSUPPORTED`. The fallback backend returns `UNKNOWN`. `WIN16` and `TOOLBOX` are defined identifiers without native backends in the current build.
+Retrieve the system display server identifier. Win32 and Darwin targets return `WIN32` and `QUARTZ` respectively from their native platform family; they do not determine whether an interactive session is available. Linux reads the process environment with POSIX `getenv` on each invocation: a nonempty `WAYLAND_DISPLAY` or `WAYLAND_SOCKET` takes priority, followed by a nonempty `DISPLAY`. Otherwise `XDG_SESSION_TYPE` identifies `wayland` or `x11`; absent, empty or `tty` returns `HEADLESS`, `unspecified` returns `UNKNOWN`, and other valid nonempty session types return `UNSUPPORTED`; failed text processing returns `UNKNOWN`. The fallback backend returns `UNKNOWN`. `WIN16` and `TOOLBOX` are defined identifiers without native backends in the current build.
 
 Linux detection describes advertised endpoints or session hints, not verified server availability. An XWayland endpoint may coexist with Wayland. A process without environment hints may still be able to connect to a display server. The caller must not modify the process environment concurrently with this query. No graphical library is loaded and no connection is opened.
 

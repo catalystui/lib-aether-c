@@ -145,7 +145,7 @@ static CATALYST_RESULT athid_distribution(ATHIDLIB_FIELD field, UTF8W output, NU
             while (end > begin && data[end - (NUINT) 1] == '\r') --end;
             data[end] = 0;
             if (end - begin > keyLength && data[begin + keyLength] == '=' &&
-                catmm_compare(data + begin, key, keyLength) == 0) {
+                catmm_equals(data + begin, key, keyLength)) {
                 char* value = data + begin + keyLength + (NUINT) 1;
                 if (!athid_os_release_value(value)) {
                     result = RESULT(STATUS_CODE_ERROR_MALFORMED_INPUT, context, 0x21, 0);
@@ -191,12 +191,14 @@ ATHIDLIB_DISPLAY_SERVER athid_system_get_display_server(void) {
     if (athid_linux_wayland_is_advertised()) return ATHIDLIB_DISPLAY_SERVER_WAYLAND;
     if (athid_linux_x11_is_advertised()) return ATHIDLIB_DISPLAY_SERVER_X11;
     const char* session = getenv("XDG_SESSION_TYPE");
-    if (session == 0 || *session == 0 || athid_equals(session, "tty"))
-        return ATHIDLIB_DISPLAY_SERVER_HEADLESS;
-    if (athid_equals(session, "wayland")) return ATHIDLIB_DISPLAY_SERVER_WAYLAND;
-    if (athid_equals(session, "x11")) return ATHIDLIB_DISPLAY_SERVER_X11;
-    if (athid_equals(session, "unspecified")) return ATHIDLIB_DISPLAY_SERVER_UNKNOWN;
-    return ATHIDLIB_DISPLAY_SERVER_UNSUPPORTED;
+    if (session == 0 || *session == 0) return ATHIDLIB_DISPLAY_SERVER_HEADLESS;
+    static const ATHIDLIB_NATIVE_IDENTIFIER identifiers[] = {
+        { "tty", (NUINT) (sizeof("tty") - 1), ATHIDLIB_DISPLAY_SERVER_HEADLESS },
+        { "wayland", (NUINT) (sizeof("wayland") - 1), ATHIDLIB_DISPLAY_SERVER_WAYLAND },
+        { "x11", (NUINT) (sizeof("x11") - 1), ATHIDLIB_DISPLAY_SERVER_X11 },
+        { "unspecified", (NUINT) (sizeof("unspecified") - 1), ATHIDLIB_DISPLAY_SERVER_UNKNOWN }
+    };
+    return athid_identify_native(session, identifiers, (NUINT) (sizeof(identifiers) / sizeof(identifiers[0])), ATHIDLIB_DISPLAY_SERVER_UNSUPPORTED);
 }
 
 ATHIDLIB_ARCHITECTURE athid_system_get_architecture(void) {

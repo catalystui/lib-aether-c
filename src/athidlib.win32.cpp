@@ -33,63 +33,37 @@ static STATUS_CODE athid_win32_status(DWORD error) {
     }
 }
 
-/* Convert native UTF-16 code units explicitly to Catalyst UTF-16LE scalars.
- * With a null output, measure and validate only. Otherwise the caller has
- * already measured the same immutable native string and reserved the extent. */
-static CATALYST_RESULT athid_convert(ATHIDLIB_FIELD field, const WCHAR* value, UTF8W output, NUINT* length) {
-    CONTEXT_CODE context = (CONTEXT_CODE) field;
-    NUINT written = 0;
-    while (*value != 0) {
-        UTF8_CODE_UNIT encoded[4];
-        NUINT produced = 1;
-        NUINT consumed = 1;
-        if (*value < 0x80) {
-            encoded[0] = (UTF8_CODE_UNIT) *value;
-        } else {
-            UTF16LE_CODE_UNIT units[2];
-            units[0] = UTF16LE_CODE_UNIT((catalyst::BYTE) (*value >> 8), (catalyst::BYTE) *value);
-            if (*value >= 0xD800 && *value <= 0xDBFF) {
-                units[1] = UTF16LE_CODE_UNIT((catalyst::BYTE) (value[1] >> 8), (catalyst::BYTE) value[1]);
-            }
-            CODEPOINT codepoint;
-            RESULT decoded = catte_utf16le_decode(units, &codepoint, &consumed);
-            if (!status_code_is_success(decoded.status)) {
-                return RESULT(decoded.status, context, 0x48, decoded.detail);
-            }
-            RESULT encodedResult = catte_utf8_encode(codepoint, encoded, &produced);
-            if (!status_code_is_success(encodedResult.status)) {
-                return RESULT(STATUS_CODE_FATAL_INVARIANT_VIOLATION, context, 0x4A, 0);
-            }
-        }
-        if (produced >= CATALYST_NUINT_MAX - written) {
-            return RESULT(STATUS_CODE_ERROR_BUFFER_OVERFLOW, context, 0x47, 0);
-        }
-        if (output != 0) {
-            if (produced == 1) output[written] = encoded[0];
-            else catmm_copy(output + written, encoded, produced);
-        }
-        written += produced;
-        value += consumed;
-    }
-    if (output != 0) output[written] = 0;
-    *length = written + (NUINT) 1;
-    return RESULT(STATUS_CODE_SUCCESS, context, 0x4C, 0);
-}
-
+/* Translate native UTF-16 units explicitly; CATSTLIB owns UTF-8 construction. */
 static CATALYST_RESULT athid_copy(ATHIDLIB_FIELD field, const WCHAR* value, UTF8W output, NUINT capacity, NUINT* required) {
     CONTEXT_CODE context = (CONTEXT_CODE) field;
     if (*value == 0) return RESULT(STATUS_CODE_ERROR_NOT_FOUND, context, 0x46, 0);
-    NUINT length = 0;
-    RESULT measured = athid_convert(field, value, 0, &length);
-    if (!status_code_is_success(measured.status)) return measured;
-    RESULT result = athid_prepare_output(field, length, output, capacity, required);
-    if (output == 0 || !status_code_is_success(result.status)) return result;
-    RESULT converted = athid_convert(field, value, output, &length);
-    if (!status_code_is_success(converted.status) || length != *required) {
-        *required = 0;
-        return RESULT(STATUS_CODE_FATAL_INVARIANT_VIOLATION, context, 0x4B, 0);
+    CATSTLIB_STRING* string = 0;
+    RESULT allocated = catst_string_alloc(&string);
+    if (!status_code_is_success(allocated.status)) return RESULT(allocated.status, context, 0x74, allocated.detail);
+    RESULT result;
+    while (*value != 0) {
+        UTF16LE_CODE_UNIT units[2];
+        units[0] = UTF16LE_CODE_UNIT((catalyst::BYTE) (*value >> 8), (catalyst::BYTE) *value);
+        if (*value >= 0xD800 && *value <= 0xDBFF) {
+            units[1] = UTF16LE_CODE_UNIT((catalyst::BYTE) (value[1] >> 8), (catalyst::BYTE) value[1]);
+        }
+        CODEPOINT codepoint;
+        NUINT consumed;
+        RESULT decoded = catte_utf16le_decode(units, &codepoint, &consumed);
+        if (!status_code_is_success(decoded.status)) {
+            result = RESULT(decoded.status, context, 0x48, decoded.detail);
+            break;
+        }
+        RESULT appended = catst_string_append_codepoint(string, codepoint);
+        if (!status_code_is_success(appended.status)) {
+            if (appended.status == STATUS_CODE_ERROR_INVALID_ARGUMENT) result = RESULT(STATUS_CODE_FATAL_INVARIANT_VIOLATION, context, 0x4A, 0);
+            else result = RESULT(appended.status, context, 0x75, appended.detail);
+            break;
+        }
+        value += consumed;
     }
-    return result;
+    if (*value == 0) result = athid_copy_string(field, string, output, capacity, required);
+    return athid_release_string(&string, result, 0x76, required);
 }
 
 /* -------------------------------------------------------------------------------------------------
@@ -192,7 +166,7 @@ static CATALYST_RESULT athid_registry(ATHIDLIB_FIELD field, UTF8W output, NUINT 
             if (field == ATHIDLIB_FIELD_DISTRIBUTION) {
                 /* Windows 11 can retain the Windows 10 ProductName. */
                 OSVERSIONINFOEXW version;
-                if (i >= 10 && catmm_compare(value, L"Windows 10", (NUINT) (10 * sizeof(WCHAR))) == 0 &&
+                if (i >= 10 && catmm_equals(value, L"Windows 10", (NUINT) (10 * sizeof(WCHAR))) &&
                     athid_version(&version) == STATUS_CODE_SUCCESS && version.wProductType == VER_NT_WORKSTATION &&
                     version.dwMajorVersion == 10 && version.dwBuildNumber >= 22000) {
                     value[9] = L'1';

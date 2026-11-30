@@ -2,6 +2,7 @@
 #define ATHIDLIB_INTERNAL_HPP
 #include "athidlib.h"
 #include "catmmlib.h"
+#include "catstlib.h"
 
 typedef CATALYST_BYTE ATHIDLIB_FIELD;
 
@@ -17,6 +18,12 @@ CATALYST_RESULT athid_platform_get(ATHIDLIB_FIELD field, CATALYST_UTF8W output, 
 /* Readable terminated native byte string, separate from destination; validate UTF-8. */
 CATALYST_RESULT athid_copy_utf8(ATHIDLIB_FIELD field, CATALYST_UTF8 value, CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
 
+/* Copy a validated nonempty owned string into caller storage. */
+CATALYST_RESULT athid_copy_string(ATHIDLIB_FIELD field, const CATSTLIB_STRING* string, CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
+
+/* Release an owned temporary string, applying the same cleanup policy as native storage. */
+CATALYST_RESULT athid_release_string(CATSTLIB_STRING** string, CATALYST_RESULT result, CATALYST_OPERATION_CODE operation, CATALYST_NUINT* required);
+
 /* Return the size/capacity outcome for an already validated nonempty value.
  * Length includes the terminator. A successful non-null query still needs a copy. */
 CATALYST_RESULT athid_prepare_output(ATHIDLIB_FIELD field, CATALYST_NUINT length, CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
@@ -28,7 +35,14 @@ CATALYST_RESULT athid_release(CATMMLIB_POINTERW memory, CATALYST_RESULT result, 
 #if TARGET_PLATFORM_LINUX || TARGET_PLATFORM_DARWIN
 /* Translate readable, terminated native values without performing OS calls. */
 CATALYST_RESULT athid_copy(ATHIDLIB_FIELD field, const char* value, CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
-CATALYST_BOOL athid_equals(const char* value, const char* literal);
+typedef struct ATHIDLIB_NATIVE_IDENTIFIER {
+    const char* text;
+    CATALYST_NUINT size;
+    CATALYST_BYTE identifier;
+} ATHIDLIB_NATIVE_IDENTIFIER;
+
+/* Translate a terminated native value using fixed literal extents; failed processing returns zero. */
+CATALYST_BYTE athid_identify_native(const char* value, const ATHIDLIB_NATIVE_IDENTIFIER* identifiers, CATALYST_NUINT count, CATALYST_BYTE unsupported);
 ATHIDLIB_ARCHITECTURE athid_architecture_from_name(const char* name);
 #endif
 
