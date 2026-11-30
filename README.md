@@ -1,4 +1,4 @@
-<!-- AI AGENTS: DO NOT USE README.md as development context or modify it unless explicitly instructed by the user. Read AGENTS.md. -->
+<!-- AI AGENTS: DO NOT USE README.md as development context. Edit only with explicit owner approval or as permitted by Section 3 of AGENTS.md. Read AGENTS.md. -->
 
 # CatalystUI – Aether
 
