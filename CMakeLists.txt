@@ -11,17 +11,23 @@ define("cmake/CMakeConfig.h" "cmakecfg.h")
 # Reuse a parent's Core targets; otherwise select one pinned source revision
 # or an explicitly requested installed package for the entire build.
 option(CATALYST_AETHER_USE_INSTALLED_CORE "Consume an installed catalyst-core package" OFF)
-set(CATALYST_CORE_REVISION "3858cea10e0fdbe5329f9a927be7a1c1578d023a" CACHE STRING "Core source revision")
+set(CATALYST_CORE_REVISION "cf4ff4af2993a0dea9732c4284752ac81ef7be0a" CACHE STRING "Core source revision")
 if(NOT TARGET Catalyst::catalyst)
     if(CATALYST_AETHER_USE_INSTALLED_CORE)
         find_package(catalyst-core 1.0.0 EXACT CONFIG REQUIRED GLOBAL)
     else()
         include(FetchContent)
+        # An explicitly requested full Core installation needs every module.
+        set(CORE_FETCH_OPTIONS EXCLUDE_FROM_ALL)
+        if(CATALYST_CORE_INSTALL)
+            set(CORE_FETCH_OPTIONS "")
+        endif()
         FetchContent_Declare(
             catalyst-core
             GIT_REPOSITORY https://github.com/catalystui/lib-core-c.git
             GIT_TAG "${CATALYST_CORE_REVISION}"
             GIT_SUBMODULES cmake
+            ${CORE_FETCH_OPTIONS}
         )
         FetchContent_MakeAvailable(catalyst-core)
     endif()
@@ -74,17 +80,6 @@ target_link_libraries(athidlib_shared PRIVATE Catalyst::catmm_shared Catalyst::c
 
 add_library(Catalyst::athid_static ALIAS athidlib_static)
 add_library(Catalyst::athid_shared ALIAS athidlib_shared)
-
-# An installed Core may be outside Aether's runtime directory. Permit CMake
-# to resolve its shared library location during the build, retaining the
-# existing relative install RPATH for distribution.
-get_target_property(CORE_IMPORTED Catalyst::catmm_shared IMPORTED)
-if(CORE_IMPORTED AND (TARGET_PLATFORM_LINUX OR TARGET_PLATFORM_DARWIN))
-    set_target_properties(athidlib_shared PROPERTIES
-        BUILD_WITH_INSTALL_RPATH FALSE
-        BUILD_RPATH_USE_ORIGIN TRUE
-    )
-endif()
 
 option(CATALYST_AETHER_BUILD_TESTS "Build Aether's standalone verification programs" ${PROJECT_IS_TOP_LEVEL})
 if(CATALYST_AETHER_BUILD_TESTS)
