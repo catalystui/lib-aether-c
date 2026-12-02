@@ -5,6 +5,10 @@
 #include "catalyst.hpp"
 #include "catmmlib.h"
 #include "cattelib.h"
+#include "catcvlib.h"
+#if !CATALYST_SUPPORTS_32BIT
+#error "ATHIDLIB Win32 requires Catalyst 32-bit numeric support."
+#endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -82,31 +86,22 @@ static STATUS_CODE athid_version(OSVERSIONINFOEXW* version) {
     return function((OSVERSIONINFOW*) version) == 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_ERROR_IO_ERROR;
 }
 
-/* Append a DWORD in decimal; caller provides space for ten digits. */
-static UTF8W athid_decimal(UTF8W destination, DWORD value) {
-    UTF8_CODE_UNIT reversed[10];
-    catalyst::BYTE count = 0;
-    do {
-        reversed[count++] = (UTF8_CODE_UNIT) ('0' + value % 10);
-        value /= 10;
-    } while (value != 0);
-    while (count != 0) *destination++ = reversed[--count];
-    return destination;
-}
-
 static CATALYST_RESULT athid_kernel_version(ATHIDLIB_FIELD field, UTF8W output, NUINT capacity, NUINT* required) {
     OSVERSIONINFOEXW version;
     STATUS_CODE status = athid_version(&version);
     if (status != STATUS_CODE_SUCCESS) {
         return RESULT(status, (CONTEXT_CODE) field, 0x50, 0);
     }
-    UTF8_CODE_UNIT value[33]; /* Three DWORDs, two separators, terminator. */
-    UTF8W end = athid_decimal(value, version.dwMajorVersion);
-    *end++ = '.';
-    end = athid_decimal(end, version.dwMinorVersion);
-    *end++ = '.';
-    end = athid_decimal(end, version.dwBuildNumber);
-    *end = 0;
+    const catalyst::UINT components[] = { (catalyst::UINT) version.dwMajorVersion, (catalyst::UINT) version.dwMinorVersion, (catalyst::UINT) version.dwBuildNumber };
+    UTF8_CODE_UNIT value[33]; /* Three 32-bit unsigned values, two separators, terminator. */
+    NUINT used = 0;
+    for (NUINT i = 0; i < (NUINT) 3; ++i) {
+        RESULT formatted = catcv_uint_to_utf8(components[i], CATCVLIB_FORMAT_DEFAULT, 0, value + used, (NUINT) sizeof(value) - used);
+        /* Default formatting and the reserved capacity guarantee conversion. */
+        if (!status_code_is_success(formatted.status)) return RESULT(STATUS_CODE_FATAL_INVARIANT_VIOLATION, (CONTEXT_CODE) field, 0x77, 0);
+        while (value[used] != 0) ++used;
+        if (i != (NUINT) 2) value[used++] = '.';
+    }
     return athid_copy_utf8(field, value, output, capacity, required);
 }
 

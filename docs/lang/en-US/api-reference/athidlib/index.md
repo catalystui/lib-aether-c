@@ -6,7 +6,7 @@ Provides native system identification.
 **C++ Header:** `athidlib.hpp`  
 **Namespace:** `catalyst`  
 **Library:** `athid`  
-**Dependencies:** CATALYST, CATMMLIB, CATTELIB, CATSTLIB; Windows system and registry APIs, or POSIX system APIs.  
+**Dependencies:** CATALYST, CATMMLIB, CATTELIB, CATSTLIB; CATCVLIB and Windows system and registry APIs on Windows, or POSIX system APIs.  
 **Specification:** [FDEFSPEC](https://catalystui.org/specifications/languages/fdefspec/)
 
 ## Usage Notes
@@ -209,7 +209,7 @@ Retrieve the operating system name. Windows reports `Windows NT`; POSIX uses `un
 CATALYST_RESULT athid_system_get_version(CATALYST_UTF8W output, CATALYST_NUINT capacity, CATALYST_NUINT* required);
 ```
 
-Retrieve the operating system version. Windows retrieves the running NT major, minor and build numbers. POSIX uses `uname().release`.
+Retrieve the operating system version. Windows requires 32-bit numeric support and formats the running NT major, minor and build numbers as invariant decimal through CATCVLIB, separated by periods. POSIX uses `uname().release`.
 
 **Parameters:**
 
@@ -250,6 +250,7 @@ Retrieve the operating system version. Windows retrieves the running NT major, m
 | `0x89025000` | `ERROR_INTERRUPTED` | Query NT version (Windows) | — |
 | `0x91025000` | `ERROR_ALLOCATION_FAILED` | Query NT version (Windows) | — |
 | `0xA0025000` | `ERROR_IO_ERROR` | Query NT version (Windows) | — |
+| `0xC1027700` | `FATAL_INVARIANT_VIOLATION` | Format NT version (Windows): internal conversion failed despite valid format and sufficient capacity | — |
 | `0x84027100` | `ERROR_ACCESS_DENIED` | Allocate UTF-8 string | — |
 | `0x86027100` | `ERROR_SYSTEM_NOT_SUPPORTED` | Allocate UTF-8 string | — |
 | `0x90027100` | `ERROR_BUFFER_OVERFLOW` | Allocate UTF-8 string | — |
