@@ -11,7 +11,7 @@ define("cmake/CMakeConfig.h" "cmakecfg.h")
 # Reuse a parent's Core targets; otherwise select one pinned source revision
 # or an explicitly requested installed package for the entire build.
 option(CATALYST_AETHER_USE_INSTALLED_CORE "Consume an installed catalyst-core package" OFF)
-set(CATALYST_CORE_REVISION "cf4ff4af2993a0dea9732c4284752ac81ef7be0a" CACHE STRING "Core source revision")
+set(CATALYST_CORE_REVISION "v1.0.0-beta.5" CACHE STRING "Core source revision")
 if(NOT TARGET Catalyst::catalyst)
     if(CATALYST_AETHER_USE_INSTALLED_CORE)
         find_package(catalyst-core 1.0.0 EXACT CONFIG REQUIRED GLOBAL)
